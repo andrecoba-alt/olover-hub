@@ -2,6 +2,8 @@
 //
 // Se ejecuta cada 2 minutos (ver cron.sql). Nunca crea tareas por su cuenta: solo deja la
 // solicitud en estado 'revisar' para que alguien la confirme en la pantalla Solicitudes.
+// Además: envía el correo de la solicitud a quien se le agenda la tarea, y si esa persona
+// responde con el link del entregable, marca la tarea como Terminada.
 //
 // Variables (supabase secrets set ...):
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GMAIL_REFRESH_TOKEN  → acceso al buzón solicitudes@
@@ -56,6 +58,7 @@ function base64url(s: string): string {
 function htmlATexto(html: string): string {
   return html
     .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, "$2 ($1)") // conserva los links
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|li|tr|h\d)>/gi, "\n")
     .replace(/<[^>]+>/g, "")
@@ -219,6 +222,232 @@ async function clasificar(c: { de: string; email: string; asunto: string; texto:
   return uso.input as Clasificacion;
 }
 
+// ---- Correo de la solicitud para quien tiene la tarea ----------------------------------------
+// Cuando una tarea que salió de un correo se le agenda a alguien, se le envía ese correo dentro del
+// mismo hilo del cliente, con los adjuntos. "Responder" le escribe al cliente con copia a solicitudes@.
+// Si esa respuesta trae el link del entregable, la tarea queda Terminada.
+
+// deno-lint-ignore no-explicit-any
+type Db = any;
+// deno-lint-ignore no-explicit-any
+type Fila = Record<string, any>;
+type Persona = { id: string; nombre: string; email: string | null };
+type MensajeHilo = Mensaje & { snippet?: string };
+
+const DOMINIO = "@oloverstudio.com";
+const TOPE_ADJUNTOS = 18 * 1024 * 1024; // Gmail acepta 25 MB por correo; dejamos margen
+const DIAS_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+const correosDe = (lista: string): string[] =>
+  [...lista.matchAll(/[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)].map((x: Fila) => x[0].toLowerCase());
+
+const escaparHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function base64Bytes(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+const base64Texto = (t: string) => base64Bytes(new TextEncoder().encode(t));
+const enLineas = (b64: string) => b64.replace(/.{1,76}/g, "$&\r\n");
+const encabezado = (t: string) => (/^[\x20-\x7e]*$/.test(t) ? t : `=?UTF-8?B?${base64Texto(t)}?=`);
+const b64urlAB64 = (s: string) => {
+  const b = s.replace(/-/g, "+").replace(/_/g, "/");
+  return b + "=".repeat((4 - (b.length % 4)) % 4);
+};
+
+function fechaCorta(f: string): string {
+  const d = new Date(`${f}T12:00:00`);
+  return `${DIAS_CORTOS[d.getDay()]} ${d.getDate()} ${MESES_CORTOS[d.getMonth()]}`;
+}
+function horaCorta(h: number): string {
+  const s = h < 12 ? "a. m." : "p. m.";
+  return `${((h + 11) % 12) + 1}:00 ${s}`;
+}
+const nombresJuntos = (n: string[]) => (n.length <= 1 ? n.join("") : `${n.slice(0, -1).join(", ")} y ${n[n.length - 1]}`);
+
+// Primer link de la respuesta que parezca un entregable (sin firma ni redes sociales).
+function linkEntregable(texto: string): string | null {
+  const sinFirma = texto.split(/\n--\s*\n|\nEnviado desde mi /i)[0];
+  const ignorar = /(oloverstudio\.com|instagram\.|facebook\.|linkedin\.|twitter\.|x\.com|tiktok\.|wa\.me|whatsapp\.|aka\.ms|google\.com\/maps|mailto:)/i;
+  for (const m of sinFirma.matchAll(/https?:\/\/[^\s<>"')\]]+/g)) {
+    const url = m[0].replace(/[.,;:]+$/, "");
+    if (!ignorar.test(url)) return url;
+  }
+  return null;
+}
+
+async function enviarAsignaciones(token: string, db: Db, personas: Persona[], resumen: { correos_enviados: number; errores: string[] }) {
+  const desde = new Date(Date.now() - 90 * 86400000).toISOString();
+  const { data: tareas, error } = await db.from("tareas")
+    .select("id, titulo, solicitud_id, correo_enviado_a, entrega, recurrencia")
+    .not("solicitud_id", "is", null).is("padre_id", null).is("eliminada_at", null)
+    .neq("estado", "terminada").gte("created_at", desde).limit(300);
+  if (error) throw error;
+  if (!tareas?.length) return;
+
+  const idsMadre = tareas.map((t: Fila) => t.id as string);
+  const { data: subs } = await db.from("tareas").select("id, padre_id, titulo, recurrencia")
+    .in("padre_id", idsMadre).is("eliminada_at", null);
+  const todas = [...tareas, ...(subs ?? [])];
+  const { data: horarios } = await db.from("horarios").select("tarea_id, persona_id, fecha, hora, horas")
+    .in("tarea_id", todas.map((t: Fila) => t.id as string)).order("fecha").order("hora");
+  const { data: sols } = await db.from("solicitudes").select("id, gmail_id, thread_id, asunto")
+    .in("id", tareas.map((t: Fila) => t.solicitud_id as string));
+  const porId = new Map(personas.map((p) => [p.id, p]));
+
+  for (const t of tareas) {
+    try {
+      const propias = todas.filter((x: Fila) => x.id === t.id || (x as { padre_id?: string }).padre_id === t.id);
+      const idsPropias = new Set(propias.map((x: Fila) => x.id as string));
+      const suyos = (horarios ?? []).filter((h: Fila) => idsPropias.has(h.tarea_id as string));
+      const asignados = new Set<string>(suyos.map((h: Fila) => h.persona_id as string));
+      for (const x of propias) for (const p of ((x.recurrencia as { personas?: string[] } | null)?.personas ?? [])) asignados.add(p);
+
+      const ya = new Set((t.correo_enviado_a as string[]) ?? []);
+      const nuevos = [...asignados].filter((id) => !ya.has(id)).map((id) => porId.get(id)).filter((p): p is Persona => !!p?.email);
+      if (!nuevos.length) continue;
+      const sol = (sols ?? []).find((s: Fila) => s.id === t.solicitud_id);
+      if (!sol) continue;
+
+      // Horarios de cada persona nueva, para contarle cuándo quedó agendada
+      const titulos = new Map(propias.map((x: Fila) => [x.id as string, x.titulo as string]));
+      const agenda = nuevos.map((p) => {
+        const bloques = suyos.filter((h: Fila) => h.persona_id === p.id).slice(0, 8)
+          .map((h: Fila) => `${fechaCorta(h.fecha as string)} · ${horaCorta(h.hora as number)} (${h.horas} h)${h.tarea_id !== t.id ? ` · ${titulos.get(h.tarea_id as string)}` : ""}`);
+        return { p, bloques: bloques.length ? bloques : ["Tarea recurrente (mira el cronograma)"] };
+      });
+
+      await enviarCorreoHilo(token, sol as { gmail_id: string; thread_id: string; asunto: string }, t as { titulo: string; entrega: string | null }, agenda);
+      const { error: e2 } = await db.from("tareas").update({ correo_enviado_a: [...ya, ...nuevos.map((p) => p.id)] }).eq("id", t.id);
+      if (e2) throw e2;
+      resumen.correos_enviados++;
+    } catch (e) {
+      resumen.errores.push(`correo tarea ${t.id}: ${(e as Error).message}`);
+    }
+  }
+}
+
+async function enviarCorreoHilo(
+  token: string,
+  sol: { gmail_id: string; thread_id: string; asunto: string },
+  tarea: { titulo: string; entrega: string | null },
+  agenda: { p: Persona; bloques: string[] }[],
+) {
+  const hilo = await gmail<{ messages: MensajeHilo[] }>(token, `threads/${sol.thread_id}?format=full`);
+  const mensajes = hilo.messages ?? [];
+  const deFuera = (m: Mensaje) => !remitente(cabecera(m, "From")).email.endsWith(DOMINIO);
+  // Se responde sobre el último mensaje del cliente (o el original si todos son internos).
+  const base = [...mensajes].reverse().find(deFuera) ?? mensajes.find((m) => m.id === sol.gmail_id) ?? mensajes[0];
+  if (!base) throw new Error("No encontré el correo original en Gmail");
+
+  const para = agenda.map((a) => a.p.email as string);
+  const responderA = [...new Set([
+    ...correosDe(cabecera(base, "Reply-To") || cabecera(base, "From")),
+    ...correosDe(cabecera(base, "To")),
+    ...correosDe(cabecera(base, "Cc")),
+  ])].filter((c) => c !== BUZON && !para.includes(c));
+  responderA.push(BUZON);
+
+  const asuntoBase = cabecera(base, "Subject") || sol.asunto || "Solicitud";
+  const asunto = /^(re|rv|fw|fwd):/i.test(asuntoBase) ? asuntoBase : `Re: ${asuntoBase}`;
+  const idMensaje = cabecera(base, "Message-ID") || cabecera(base, "Message-Id");
+  const referencias = [cabecera(base, "References"), idMensaje].filter(Boolean).join(" ").trim();
+
+  // Adjuntos de los mensajes del cliente en el hilo (sin repetir nombres), hasta el tope de tamaño
+  const adjuntos: { nombre: string; tipo: string; datos: string }[] = [];
+  const sinAdjuntar: string[] = [];
+  const vistos = new Set<string>();
+  let total = 0;
+  for (const m of mensajes.filter((x) => deFuera(x) || x.id === sol.gmail_id)) {
+    for (const a of extraer(m.payload).adjuntos) {
+      if (vistos.has(a.nombre)) continue;
+      vistos.add(a.nombre);
+      if (total + a.tamano > TOPE_ADJUNTOS) { sinAdjuntar.push(a.nombre); continue; }
+      const d = await gmail<{ data: string }>(token, `messages/${m.id}/attachments/${a.attachment_id}`);
+      adjuntos.push({ nombre: a.nombre, tipo: a.tipo || "application/octet-stream", datos: b64urlAB64(d.data) });
+      total += a.tamano;
+    }
+  }
+
+  const partes = extraer(base.payload);
+  const original = partes.html || `<div style="white-space:pre-wrap">${escaparHtml(partes.texto)}</div>`;
+  const de = cabecera(base, "From");
+  const fecha = new Date(Number(base.internalDate)).toLocaleString("es-CO", { timeZone: "America/Bogota", dateStyle: "full", timeStyle: "short" });
+  const saludo = nombresJuntos(agenda.map((a) => a.p.nombre));
+  const lineas = agenda.map((a) => `<li><b>${escaparHtml(a.p.nombre)}</b>: ${a.bloques.map(escaparHtml).join("; ")}</li>`).join("");
+
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#101523">
+<p>Hola ${escaparHtml(saludo)}, esta solicitud quedó a ${agenda.length > 1 ? "su" : "tu"} cargo: <b>${escaparHtml(tarea.titulo)}</b>${tarea.entrega ? ` · entrega ${escaparHtml(fechaCorta(tarea.entrega))}` : ""}.</p>
+<ul style="margin:0 0 8px 18px;padding:0">${lineas}</ul>
+<p style="color:#555">Usa <b>Responder</b> para escribirle al cliente; solicitudes@ queda en copia. Cuando envíes el entregable, incluye el link y la tarea quedará como Terminada en el Hub.${sinAdjuntar.length ? ` Estos adjuntos pesan mucho y no se incluyeron: ${escaparHtml(sinAdjuntar.join(", "))}.` : ""}</p>
+</div>
+<br><div>El ${escaparHtml(fecha)}, ${escaparHtml(de)} escribió:</div>
+<blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${original}</blockquote>`;
+
+  const sep = `olover_${crypto.randomUUID().replace(/-/g, "")}`;
+  const cab = [
+    `From: ${encabezado("OLOVER Studio")} <${BUZON}>`,
+    `To: ${para.join(", ")}`,
+    `Reply-To: ${responderA.join(", ")}`,
+    `Subject: ${encabezado(asunto)}`,
+    ...(idMensaje ? [`In-Reply-To: ${idMensaje}`, `References: ${referencias}`] : []),
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${sep}"`,
+  ];
+  let crudo = cab.join("\r\n") + "\r\n\r\n";
+  crudo += `--${sep}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${enLineas(base64Texto(html))}`;
+  for (const a of adjuntos) {
+    const nombre = encabezado(a.nombre).replace(/"/g, "");
+    crudo += `--${sep}\r\nContent-Type: ${a.tipo}; name="${nombre}"\r\nContent-Disposition: attachment; filename="${nombre}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${enLineas(a.datos)}`;
+  }
+  crudo += `--${sep}--\r\n`;
+
+  const limite = `olover_up_${crypto.randomUUID().replace(/-/g, "")}`;
+  const cuerpo = `--${limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ threadId: sol.thread_id })}\r\n` +
+    `--${limite}\r\nContent-Type: message/rfc822\r\n\r\n${crudo}\r\n--${limite}--`;
+  const r = await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${limite}` },
+    body: cuerpo,
+  });
+  if (!r.ok) throw new Error(`Gmail no envió el correo (${r.status}): ${await r.text()}`);
+}
+
+// Respuesta de alguien del equipo con link → su parte de la tarea queda Terminada.
+async function marcarEntregada(db: Db, tareaId: string, personaId: string, link: string): Promise<boolean> {
+  const { data: madre } = await db.from("tareas").select("id, padre_id, estado, entregable, recurrencia").eq("id", tareaId).maybeSingle();
+  if (!madre) return false;
+  const raizId = (madre.padre_id as string) || (madre.id as string);
+  const { data: todas } = await db.from("tareas").select("id, padre_id, estado, entregable, recurrencia")
+    .or(`id.eq.${raizId},padre_id.eq.${raizId}`).is("eliminada_at", null);
+  if (!todas?.length) return false;
+  const raiz = todas.find((x: Fila) => x.id === raizId);
+  if (!raiz) return false;
+  const subs = todas.filter((x: Fila) => x.padre_id === raizId);
+  const { data: hs } = await db.from("horarios").select("tarea_id").eq("persona_id", personaId).in("tarea_id", todas.map((x: Fila) => x.id as string));
+  const suyas = new Set((hs ?? []).map((h: Fila) => h.tarea_id as string));
+  for (const x of todas) if (((x.recurrencia as { personas?: string[] } | null)?.personas ?? []).includes(personaId)) suyas.add(x.id as string);
+
+  const conLink = (e: string) => (e.includes(link) ? e : e ? `${e}\n${link}` : link);
+  const ahora = new Date().toISOString();
+  const subsSuyas = subs.filter((s: Fila) => suyas.has(s.id as string));
+  // Si la persona tiene la tarea completa (o no hay subtareas suyas), se cierra toda; si no, solo sus piezas.
+  const cerrarTodo = suyas.has(raizId) || !subsSuyas.length;
+  const aCerrar = cerrarTodo ? subs : subsSuyas;
+  for (const s of aCerrar) {
+    if (s.estado === "terminada") continue;
+    await db.from("tareas").update({ estado: "terminada", entregable: conLink((s.entregable as string) ?? "") }).eq("id", s.id);
+  }
+  const quedan = subs.filter((s: Fila) => s.estado !== "terminada" && !aCerrar.includes(s));
+  const cambios: Record<string, unknown> = { entregable: conLink((raiz.entregable as string) ?? ""), entregada_por_correo_at: ahora };
+  if (cerrarTodo || !quedan.length) cambios.estado = "terminada";
+  const { error } = await db.from("tareas").update(cambios).eq("id", raizId);
+  if (error) throw error;
+  return true;
+}
+
 // ---- Proceso principal --------------------------------------------------------------------
 
 Deno.serve(async (req) => {
@@ -226,13 +455,16 @@ Deno.serve(async (req) => {
     return new Response("No autorizado", { status: 401 });
   }
   const db = createClient(env("SUPABASE_URL"), claveServidor(), { auth: { persistSession: false } });
-  const resumen = { revisados: 0, nuevas: 0, respuestas: 0, ignorados: 0, errores: [] as string[] };
+  const resumen = { revisados: 0, nuevas: 0, respuestas: 0, ignorados: 0, entregas: 0, correos_enviados: 0, errores: [] as string[] };
 
   try {
     const { data: cl } = await db.from("clientes").select("nombre, tiene_fee").eq("activo", true).order("posicion");
     const listas: Listas = cl && cl.length
       ? { clientes: cl.map((x) => x.nombre as string), conFee: cl.filter((x) => x.tiene_fee).map((x) => x.nombre as string) }
       : { clientes: CLIENTES_RESPALDO, conFee: [] };
+    const { data: pe } = await db.from("personas").select("id, nombre, email").eq("activo", true);
+    const personas = (pe ?? []) as Persona[];
+    const personaPorCorreo = new Map(personas.filter((p) => p.email).map((p) => [(p.email as string).toLowerCase(), p]));
     const token = await tokenGoogle();
     const etiqueta = await idEtiqueta(token);
     const q = encodeURIComponent(`in:inbox -label:${ETIQUETA.toLowerCase().replace(/\s+/g, "-")} newer_than:30d`);
@@ -256,16 +488,19 @@ Deno.serve(async (req) => {
         if (ya) { await marcar(); continue; }
 
         // ¿Es una respuesta dentro de un hilo que ya es solicitud? Se suma a la misma.
-        const { data: hilo } = await db.from("solicitudes").select("id, mensajes_extra, adjuntos")
+        const { data: hilo } = await db.from("solicitudes").select("id, mensajes_extra, adjuntos, tarea_id")
           .eq("thread_id", m.threadId).order("recibido_at", { ascending: true }).limit(1).maybeSingle();
         if (hilo) {
-          const extra = [...(hilo.mensajes_extra as unknown[]), { gmail_id: id, de: de.nombre, email: de.email, recibido_at: recibido, texto }];
+          const delEquipo = personaPorCorreo.get(de.email);
+          const extra = [...(hilo.mensajes_extra as unknown[]), { gmail_id: id, de: de.nombre, email: de.email, recibido_at: recibido, texto, equipo: !!delEquipo }];
           const { error } = await db.from("solicitudes").update({
             mensajes_extra: extra,
             adjuntos: [...(hilo.adjuntos as Adjunto[]), ...partes.adjuntos],
-            actualizada: true,
+            ...(delEquipo ? {} : { actualizada: true }), // las respuestas del equipo no son novedades del cliente
           }).eq("id", hilo.id);
           if (error) throw error;
+          const link = delEquipo && hilo.tarea_id ? linkEntregable(texto) : null;
+          if (delEquipo && link && await marcarEntregada(db, hilo.tarea_id as string, delEquipo.id, link)) resumen.entregas++;
           resumen.respuestas++;
           await marcar();
           continue;
@@ -309,6 +544,9 @@ Deno.serve(async (req) => {
         resumen.errores.push(`${id}: ${(e as Error).message}`); // no se marca: se reintenta en la próxima vuelta
       }
     }
+
+    // Después de leer el buzón: enviar el correo a quien le agendaron una tarea nueva.
+    await enviarAsignaciones(token, db, personas, resumen);
   } catch (e) {
     resumen.errores.push((e as Error).message);
     return Response.json(resumen, { status: 500 });

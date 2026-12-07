@@ -86,6 +86,7 @@ npm run dev                  # http://localhost:5173
 - Bloques: arrastrar para mover (de hora, día o persona), jalar el borde para alargar, Alt al soltar para copiar.
 - Formulario completo: Normal, Rango (varios días, sin festivos), Recurrente, Día completo, varias personas, subtareas, instrucciones, links y entregable.
 - Deshacer y rehacer; nada se guarda hasta "Guardar cambios" (o "Guardar tarea" en el formulario). Papelera de 30 días. Tarea rápida.
+- Correo de la solicitud: al agendarle a alguien una tarea que salió de un correo, en máximo 2 minutos le llega ese correo (mismo hilo, con adjuntos). Al responderlo le escribe al cliente con copia a solicitudes@; si la respuesta trae el link del entregable, su parte de la tarea queda Terminada. Requiere `supabase/migrations/20261207000400_correo_tareas.sql`.
 - Reuniones de Google Calendar como bloques blancos punteados (ver `docs/PASOS-CALENDARIO.md` para activarlo).
 
 ## Lo que sigue
