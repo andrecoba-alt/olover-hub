@@ -87,6 +87,8 @@ npm run dev                  # http://localhost:5173
 
 ## Cronograma
 
+- Agenda de Administración (solo la ve administración): la de André es privada (solo ella ve sus bloques, reuniones y tareas propias); la de contabilidad la ven ella y André. Activar con `supabase/PASO-AGENDA-ADMIN.sql`.
+
 - Agendas por horas de Animadores, Diseñadores y Proveedores, por persona o todos juntos; festivos de Colombia y almuerzo de cada persona (cada quien cambia el suyo).
 - Panel de estados desplegables con tareas por cliente y subtareas; arrastrar una tarea o subtarea a la agenda la programa.
 - Bloques: arrastrar para mover (de hora, día o persona), jalar el borde para alargar, Alt al soltar para copiar.

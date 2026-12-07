@@ -4,7 +4,7 @@
 import { supabase } from '../lib/supabase.js';
 import { ahoraBogota, desdeIso, iso, sumarDias } from '../lib/fechas.js';
 
-export const CAMPOS_TAREA = ['id', 'padre_id', 'agenda_id', 'cliente_id', 'titulo', 'estado', 'prioridad', 'instrucciones', 'links', 'entregable', 'recurrencia', 'entrega', 'solicitud_id', 'posicion', 'eliminada_at', 'created_at'];
+export const CAMPOS_TAREA = ['id', 'padre_id', 'agenda_id', 'cliente_id', 'titulo', 'estado', 'prioridad', 'instrucciones', 'links', 'entregable', 'recurrencia', 'entrega', 'solicitud_id', 'posicion', 'eliminada_at', 'created_at', 'privada_de'];
 export const CAMPOS_HORARIO = ['id', 'tarea_id', 'persona_id', 'fecha', 'hora', 'horas'];
 
 const tomar = (o, campos) => Object.fromEntries(campos.filter((c) => c in o).map((c) => [c, o[c] ?? null]));
@@ -22,6 +22,10 @@ export async function cargarTodo() {
     supabase.from('horarios').select(CAMPOS_HORARIO.join(', ')).gte('fecha', desde).limit(10000),
     supabase.from('eventos_calendario').select('id, persona_id, fecha, hora, horas, titulo, enlace').gte('fecha', iso(sumarDias(hoy, -60))).limit(5000),
   ]);
+  // Si la columna de privacidad aún no existe en la base, se carga sin ella.
+  if (ta.error && /privada_de/.test(ta.error.message || '')) {
+    Object.assign(ta, await supabase.from('tareas').select(CAMPOS_TAREA.filter((c) => c !== 'privada_de').join(', ')).or(`eliminada_at.is.null,eliminada_at.gt.${hace30}`).order('created_at').limit(5000));
+  }
   const error = ag.error || pe.error || cl.error || ta.error || ho.error;
   if (error) throw error;
   return {
@@ -57,4 +61,29 @@ export async function guardarCambios(antes, ahora) {
   if (tareasBorradas.length) ok(await supabase.from('tareas').delete().in('id', tareasBorradas.map((t) => t.id)));
 
   return tareasNuevas.length + tareasCambiadas.length + tareasBorradas.length + horNuevos.length + horCambiados.length + horBorrados.length;
+}
+
+// Agenda privada: las tareas de Administración que solo tienen a "yo" (la persona privada) asignada
+// quedan visibles solo para esa persona. Si se le asignan a alguien más, dejan de ser privadas.
+export const AGENDA_ADMIN = 'administracion';
+export function aplicarPrivacidad(antes, ahora, yo) {
+  if (!yo) return ahora;
+  const guardadas = new Set(antes.tareas.map((t) => t.id));
+  const privacidad = {};
+  ahora.tareas.filter((t) => !t.padre_id && t.agenda_id === AGENDA_ADMIN).forEach((raiz) => {
+    const fam = new Set(ahora.tareas.filter((t) => t.id === raiz.id || t.padre_id === raiz.id).map((t) => t.id));
+    const asignados = new Set(ahora.horarios.filter((h) => fam.has(h.tarea_id)).map((h) => h.persona_id));
+    ahora.tareas.forEach((t) => { if (fam.has(t.id)) (t.recurrencia?.personas || []).forEach((p) => asignados.add(p)); });
+    let priv;
+    if (asignados.size) priv = [...asignados].every((p) => p === yo.id) ? yo.email : null;
+    else priv = guardadas.has(raiz.id) ? (raiz.privada_de ?? null) : yo.email;
+    fam.forEach((id) => { privacidad[id] = priv; });
+  });
+  let cambio = false;
+  const tareas = ahora.tareas.map((t) => {
+    if (!(t.id in privacidad) || (t.privada_de ?? null) === privacidad[t.id]) return t;
+    cambio = true;
+    return { ...t, privada_de: privacidad[t.id] };
+  });
+  return cambio ? { ...ahora, tareas } : ahora;
 }

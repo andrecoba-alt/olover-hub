@@ -148,9 +148,10 @@ export default function Inicio({ porRevisar }) {
 
       <section className="inicio-grid">
         <div className="inicio-col">
-          {miPersona
-            ? <MiDia bloques={misBloques} almuerzo={miPersona.almuerzo} />
-            : <HoyEstudio personas={d.personas} bloques={(id) => ctx.bloques(id, hoy)} />}
+          {miPersona && <MiDia bloques={misBloques} almuerzo={miPersona.almuerzo} />}
+          {(perfil.esAdmin || !miPersona) && (
+            <HoyEstudio personas={d.personas.filter((p) => p.id !== miPersona?.id)} bloques={(id) => ctx.bloques(id, hoy)} />
+          )}
           <Entregas tareas={ctx.entregas} hoy={hoy} C={ctx.C} colores={ctx.colores} esAdmin={perfil.esAdmin} />
         </div>
         <div className="inicio-col">

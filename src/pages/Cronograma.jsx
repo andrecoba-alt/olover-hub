@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useAuth } from '../auth/AuthGate.jsx';
 import { ahoraBogota, desdeIso, diaCorto, esHabil, festivo, hora12, iso, sumarDias } from '../lib/fechas.js';
-import { cargarTodo, guardarCambios } from '../crono/datos.js';
+import { aplicarPrivacidad, cargarTodo, guardarCambios } from '../crono/datos.js';
 import { ESTADOS, EST, PAL, SIN_CLIENTE, diaSemana, diasSemana, etiquetaSemana, lunesDe, tramos, uid } from '../crono/util.js';
 import Agenda from '../crono/Agenda.jsx';
 import Panel from '../crono/Panel.jsx';
@@ -87,8 +87,10 @@ export default function Cronograma() {
   const guardar = async (estado = actual, msg = 'Cambios guardados.') => {
     setGuardando(true);
     try {
-      await guardarCambios(guardado, estado);
-      setGuardado(estado); setActual(estado);
+      const yo = base.personas.find((p) => p.privada && p.email && p.email.toLowerCase() === perfil.email.toLowerCase());
+      const final = aplicarPrivacidad(guardado, estado, yo ? { id: yo.id, email: perfil.email.toLowerCase() } : null);
+      await guardarCambios(guardado, final);
+      setGuardado(final); setActual(final);
       avisar(msg);
       if (externos) recargar();
     } catch (e) {

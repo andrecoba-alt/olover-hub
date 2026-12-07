@@ -28,6 +28,14 @@ create index if not exists eventos_fecha_idx on public.eventos_calendario (fecha
 alter table public.eventos_calendario enable row level security;
 drop policy if exists eventos_ver on public.eventos_calendario;
 create policy eventos_ver on public.eventos_calendario for select to authenticated using (public.es_equipo());
+-- Si ya existe la agenda privada de André, sus reuniones solo las ve ella.
+do $$
+begin
+  if to_regprocedure('public.persona_visible(uuid)') is not null then
+    drop policy if exists eventos_ver on public.eventos_calendario;
+    create policy eventos_ver on public.eventos_calendario for select to authenticated using (public.es_equipo() and public.persona_visible(persona_id));
+  end if;
+end $$;
 
 do $$
 begin
