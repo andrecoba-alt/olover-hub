@@ -5,7 +5,7 @@ import Sidebar from './components/Sidebar.jsx';
 import Inicio from './pages/Inicio.jsx';
 import Solicitudes from './pages/Solicitudes.jsx';
 import Proximamente from './pages/Proximamente.jsx';
-import TareasProvisional from './pages/TareasProvisional.jsx';
+import Cronograma from './pages/Cronograma.jsx';
 import { supabase } from './lib/supabase.js';
 
 function SoloAdmin({ children }) {
@@ -35,7 +35,7 @@ function Shell() {
         <Routes>
           <Route path="/" element={perfil.esAdmin ? <Inicio porRevisar={porRevisar} /> : <Navigate to="/cronograma" replace />} />
           <Route path="/solicitudes" element={<SoloAdmin><Solicitudes /></SoloAdmin>} />
-          <Route path="/cronograma" element={<TareasProvisional />} />
+          <Route path="/cronograma" element={<Cronograma />} />
           <Route path="/fees" element={<SoloAdmin><Proximamente titulo="Fees y alcance" /></SoloAdmin>} />
           <Route path="/cotizaciones" element={<SoloAdmin><Proximamente titulo="Cotizaciones" /></SoloAdmin>} />
           <Route path="/facturacion" element={<SoloAdmin><Proximamente titulo="Facturación" /></SoloAdmin>} />

@@ -79,8 +79,16 @@ npm install
 npm run dev                  # http://localhost:5173
 ```
 
+## Cronograma
+
+- Agendas por horas de Animadores, Diseñadores y Proveedores, por persona o todos juntos; festivos de Colombia y almuerzo de cada persona (cada quien cambia el suyo).
+- Panel de estados desplegables con tareas por cliente y subtareas; arrastrar una tarea o subtarea a la agenda la programa.
+- Bloques: arrastrar para mover (de hora, día o persona), jalar el borde para alargar, Alt al soltar para copiar.
+- Formulario completo: Normal, Rango (varios días, sin festivos), Recurrente, Día completo, varias personas, subtareas, instrucciones, links y entregable.
+- Deshacer y rehacer; nada se guarda hasta "Guardar cambios" (o "Guardar tarea" en el formulario). Papelera de 30 días. Tarea rápida.
+- Reuniones de Google Calendar como bloques blancos punteados (ver `docs/PASOS-CALENDARIO.md` para activarlo).
+
 ## Lo que sigue
 
-1. Solicitudes: revisar, confirmar prioridad, convertir piezas en subtareas y enviar al cronograma.
-2. Cronograma por horas con el diseño del lienzo: animadores, diseñadores y proveedores; arrastrar y alargar; rango y recurrente; deshacer y rehacer; guardar.
-3. Pasar los datos de Crono al Hub cuando el cronograma nuevo esté listo para reemplazarlo.
+1. Activar Google Calendar (pasos en `docs/PASOS-CALENDARIO.md`).
+2. Vista de mes, y pasar los datos de Crono al Hub cuando el equipo esté listo para cambiarse.

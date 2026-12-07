@@ -1,0 +1,431 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { supabase } from '../lib/supabase.js';
+import { useAuth } from '../auth/AuthGate.jsx';
+import { ahoraBogota, desdeIso, diaCorto, esHabil, festivo, hora12, iso, sumarDias } from '../lib/fechas.js';
+import { cargarTodo, guardarCambios } from '../crono/datos.js';
+import { ESTADOS, EST, PAL, SIN_CLIENTE, diaSemana, diasSemana, etiquetaSemana, lunesDe, tramos, uid } from '../crono/util.js';
+import Agenda from '../crono/Agenda.jsx';
+import Panel from '../crono/Panel.jsx';
+import TareaModal from '../crono/TareaModal.jsx';
+
+const MAX_HISTORIAL = 80;
+
+export default function Cronograma() {
+  const { perfil } = useAuth();
+  const hoy = ahoraBogota().fecha;
+  const [base, setBase] = useState(null); // agendas, personas, clientes, eventos
+  const [actual, setActual] = useState(null); // { tareas, horarios } — copia de trabajo
+  const [guardado, setGuardado] = useState(null); // lo último guardado en la base
+  const [pasado, setPasado] = useState([]);
+  const [futuro, setFuturo] = useState([]);
+  const [error, setError] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const [externos, setExternos] = useState(false);
+  const [aviso, setAviso] = useState('');
+
+  const [agenda, setAgenda] = useState('animadores');
+  const [ver, setVer] = useState('todos');
+  const [lunes, setLunes] = useState(() => lunesDe(desdeIso(hoy)));
+  const [ocultos, setOcultos] = useState({});
+  const [abiertos, setAbiertos] = useState({ pendiente: true, asignada: true, revision: false, terminada: false });
+  const [subsAbiertas, setSubsAbiertas] = useState({});
+  const [busqueda, setBusqueda] = useState('');
+  const [clienteFiltro, setClienteFiltro] = useState('');
+  const [verPapelera, setVerPapelera] = useState(false);
+  const [rapida, setRapida] = useState('');
+  const [modal, setModal] = useState(null);
+  const [ghost, setGhost] = useState(null);
+
+  const sucio = !!(actual && guardado && (actual.tareas !== guardado.tareas || actual.horarios !== guardado.horarios));
+  const sucioRef = useRef(false); sucioRef.current = sucio;
+  const actualRef = useRef(null); actualRef.current = actual;
+  const ghostRef = useRef(null);
+  const ponerGhost = (g) => { ghostRef.current = g; setGhost(g); };
+
+  const avisar = useCallback((m) => { setAviso(m); clearTimeout(avisar.t); avisar.t = setTimeout(() => setAviso(''), 3200); }, []);
+
+  const recargar = useCallback(async () => {
+    try {
+      const d = await cargarTodo();
+      setBase({ agendas: d.agendas, personas: d.personas, clientes: d.clientes, eventos: d.eventos });
+      const t = { tareas: d.tareas, horarios: d.horarios };
+      setActual(t); setGuardado(t); setPasado([]); setFuturo([]); setExternos(false); setError('');
+    } catch (e) { setError('No se pudo cargar el cronograma: ' + (e.message || e)); }
+  }, []);
+
+  useEffect(() => { recargar(); }, [recargar]);
+
+  // Si otra persona cambia algo: recargamos solos, salvo que tengas cambios sin guardar.
+  useEffect(() => {
+    const alCambiar = () => { if (sucioRef.current) setExternos(true); else recargar(); };
+    const canal = supabase.channel('hub-cronograma')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tareas' }, alCambiar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'horarios' }, alCambiar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'eventos_calendario' }, alCambiar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'personas' }, alCambiar)
+      .subscribe();
+    return () => { supabase.removeChannel(canal); };
+  }, [recargar]);
+
+  // Avisar antes de cerrar la pestaña con cambios sin guardar.
+  useEffect(() => {
+    const f = (e) => { if (sucioRef.current) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', f);
+    return () => window.removeEventListener('beforeunload', f);
+  }, []);
+
+  // ---- historial ----
+  const cambiar = useCallback((siguiente) => {
+    const cur = actualRef.current;
+    setPasado((p) => [...p, cur].slice(-MAX_HISTORIAL));
+    setFuturo([]);
+    setActual({ tareas: siguiente.tareas || cur.tareas, horarios: siguiente.horarios || cur.horarios });
+  }, []);
+  const deshacer = () => { if (!pasado.length) return; setFuturo((f) => [actual, ...f]); setActual(pasado[pasado.length - 1]); setPasado((p) => p.slice(0, -1)); ponerGhost(null); };
+  const rehacer = () => { if (!futuro.length) return; setPasado((p) => [...p, actual]); setActual(futuro[0]); setFuturo((f) => f.slice(1)); ponerGhost(null); };
+  const descartar = () => { setActual(guardado); setPasado([]); setFuturo([]); ponerGhost(null); avisar('Cambios descartados: quedó como la última vez que guardaste.'); if (externos) recargar(); };
+  const guardar = async (estado = actual, msg = 'Cambios guardados.') => {
+    setGuardando(true);
+    try {
+      await guardarCambios(guardado, estado);
+      setGuardado(estado); setActual(estado);
+      avisar(msg);
+      if (externos) recargar();
+    } catch (e) {
+      setError('No se pudo guardar: ' + (e.message || e) + '. Tus cambios siguen aquí; intenta de nuevo.');
+    } finally { setGuardando(false); }
+  };
+
+  const listo = base && actual;
+  const P = useMemo(() => (base ? Object.fromEntries(base.personas.map((p) => [p.id, p])) : {}), [base]);
+  const T = useMemo(() => (actual ? Object.fromEntries(actual.tareas.map((t) => [t.id, t])) : {}), [actual]);
+  const colorCliente = useMemo(() => {
+    if (!base) return () => SIN_CLIENTE;
+    const m = Object.fromEntries(base.clientes.map((c, i) => [c.id, c.color || PAL[i % PAL.length]]));
+    return (id) => (id && m[id]) || SIN_CLIENTE;
+  }, [base]);
+  const nombreCliente = (id) => base?.clientes.find((c) => c.id === id)?.nombre || 'Sin cliente';
+  const madreDe = (t) => (t && t.padre_id ? T[t.padre_id] : t);
+  const viva = (t) => t && !t.eliminada_at && !(t.padre_id && T[t.padre_id]?.eliminada_at);
+
+  // ---- semana visible ----
+  const dias = diasSemana(lunes);
+  const personasAgenda = base ? base.personas.filter((p) => p.agenda_id === agenda) : [];
+  const visibles = ver === 'todos' ? personasAgenda : personasAgenda.filter((p) => p.id === ver);
+  const H = visibles.length === 1 ? 52 : 30;
+
+  const bloquesDe = (personaId, fecha) => {
+    if (!listo) return [];
+    const out = [];
+    actual.horarios.forEach((h) => {
+      if (h.persona_id !== personaId || h.fecha !== fecha) return;
+      const t = T[h.tarea_id]; if (!viva(t)) return;
+      const m = madreDe(t);
+      if (ocultos[t.estado]) return;
+      const atenuado = ghost && ghost.origen === h.id && !ghost.copia;
+      out.push({
+        key: h.id, id: h.id, tareaId: m.id, hora: h.hora, horas: h.horas,
+        titulo: t.padre_id ? `${t.titulo} · ${m.titulo}` : t.titulo, sub: nombreCliente(m.cliente_id) === 'Sin cliente' ? '' : nombreCliente(m.cliente_id),
+        color: colorCliente(m.cliente_id), dot: EST[t.estado].dot, terminada: t.estado === 'terminada', revision: t.estado === 'revision',
+        seleccionado: modal?.tareaId === m.id, atenuado,
+      });
+    });
+    // Tareas que se repiten cada semana
+    if (esHabil(fecha)) {
+      actual.tareas.forEach((t) => {
+        const r = t.recurrencia;
+        if (!r || !viva(t) || t.estado === 'terminada' || ocultos[t.estado]) return;
+        if (!r.personas?.includes(personaId) || !r.dias?.includes(diaSemana(fecha)) || (r.desde && fecha < r.desde)) return;
+        tramos(r.hora, r.horas, P[personaId]?.almuerzo ?? 13).forEach(([hora, n], i) => out.push({
+          key: `r-${t.id}-${fecha}-${i}`, tareaId: t.id, hora, horas: n, virtual: true, recurrente: true,
+          titulo: t.titulo, sub: '', color: colorCliente(t.cliente_id), dot: EST[t.estado].dot, seleccionado: modal?.tareaId === t.id,
+        }));
+      });
+    }
+    // Reuniones de Google Calendar (solo lectura)
+    base.eventos.forEach((e) => {
+      if (e.persona_id !== personaId || e.fecha !== fecha) return;
+      out.push({ key: 'e-' + e.id, evento: true, hora: e.hora, horas: e.horas, titulo: e.titulo || 'Reunión', enlace: e.enlace, color: '#FFFFFF', dot: '#9A9AA3', sub: 'Google Calendar' });
+    });
+    return out;
+  };
+
+  // ---- arrastrar ----
+  const dragRef = useRef(null);
+  const suprimirClick = useRef(false);
+  const buscarColumna = (x, y) => {
+    const el = document.elementsFromPoint(x, y).find((n) => n.dataset && n.dataset.col);
+    if (!el) return null;
+    const [personaId, fecha] = el.dataset.col.split('|');
+    return { personaId, fecha, top: el.getBoundingClientRect().top };
+  };
+  const drag = {
+    down: (info) => (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.stopPropagation();
+      const el = e.currentTarget;
+      try { el.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
+      const col = el.closest ? el.closest('[data-col]') : null;
+      const colTop = col ? col.getBoundingClientRect().top : 0;
+      const agarre = col ? Math.max(0, Math.floor((e.clientY - colTop) / H) - (info.hora - 8)) : 0;
+      dragRef.current = { ...info, x0: e.clientX, y0: e.clientY, movio: false, colTop, agarre };
+    },
+    move: (e) => {
+      const d = dragRef.current; if (!d) return;
+      if (!d.movio && Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) < 6) return;
+      d.movio = true;
+      let g = null;
+      if (d.modo === 'alargar') {
+        const n = Math.max(1, Math.min(18 - d.hora, Math.ceil((e.clientY - d.colTop) / H) + 8 - d.hora));
+        g = { personaId: d.personaId, fecha: d.fecha, hora: d.hora, horas: n };
+      } else {
+        const c = buscarColumna(e.clientX, e.clientY);
+        if (c) {
+          const n = d.horas || 2;
+          const hf = (e.clientY - c.top) / H;
+          const h = d.modo === 'mover' ? Math.round(hf - 0.5 - d.agarre) + 8 : Math.floor(hf) + 8;
+          g = { personaId: c.personaId, fecha: c.fecha, hora: Math.max(8, Math.min(18 - n, h)), horas: n };
+        }
+      }
+      if (g) { const t = T[d.tareaId]; g.color = colorCliente(madreDe(t)?.cliente_id); g.origen = d.id; g.copia = d.modo === 'mover' && e.altKey; }
+      const o = ghostRef.current;
+      const igual = (o && g && o.personaId === g.personaId && o.fecha === g.fecha && o.hora === g.hora && o.horas === g.horas && o.copia === g.copia) || (!o && !g);
+      if (!igual) ponerGhost(g);
+    },
+    up: (e) => {
+      const d = dragRef.current; dragRef.current = null;
+      if (!d) return;
+      if (!d.movio) { ponerGhost(null); return; }
+      suprimirClick.current = true; setTimeout(() => { suprimirClick.current = false; }, 0);
+      const g = ghostRef.current;
+      ponerGhost(null);
+      {
+        if (!g) return;
+        if (festivo(g.fecha)) { avisar(`Ese día es festivo en Colombia: ${festivo(g.fecha)}.`); return; }
+        const actual = actualRef.current;
+        const copia = d.modo === 'mover' && (e.altKey || g.copia);
+        let horarios = actual.horarios;
+        if (d.modo === 'mover' && !copia) horarios = horarios.map((h) => (h.id === d.id ? { ...h, persona_id: g.personaId, fecha: g.fecha, hora: g.hora } : h));
+        else if (d.modo === 'alargar') horarios = horarios.map((h) => (h.id === d.id ? { ...h, horas: g.horas } : h));
+        else {
+          const tareaId = d.modo === 'mover' ? actual.horarios.find((h) => h.id === d.id)?.tarea_id : d.tareaId;
+          horarios = [...horarios, { id: uid(), tarea_id: tareaId, persona_id: g.personaId, fecha: g.fecha, hora: g.hora, horas: g.horas }];
+        }
+        const destino = d.modo === 'nuevo' ? d.tareaId : actual.horarios.find((h) => h.id === d.id)?.tarea_id;
+        const tareas = actual.tareas.map((t) => {
+          if (t.id === destino && t.estado === 'pendiente') return { ...t, estado: 'asignada' };
+          if (destino && T[destino]?.padre_id === t.id && t.estado === 'pendiente') return { ...t, estado: 'asignada' };
+          return t;
+        });
+        cambiar({ tareas, horarios });
+        const alm = P[g.personaId]?.almuerzo;
+        const ojo = alm >= g.hora && alm < g.hora + g.horas ? ` Ojo: cruza el almuerzo de ${P[g.personaId].nombre}.` : '';
+        if (d.modo === 'nuevo') avisar(`Agendada para ${P[g.personaId]?.nombre}: ${diaCorto(g.fecha)}, ${hora12(g.hora)}.${ojo} Falta guardar.`);
+        else if (copia) avisar(`Copia creada para ${P[g.personaId]?.nombre}.${ojo} Falta guardar.`);
+        else if (ojo) avisar(ojo.trim());
+      }
+    },
+    click: (tareaId) => () => { if (suprimirClick.current) return; const t = madreDe(T[tareaId]); if (t) setModal({ modo: 'editar', tareaId: t.id }); },
+  };
+
+  // ---- panel ----
+  const enAgenda = (t) => {
+    if (t.agenda_id === agenda) return true;
+    const fam = new Set([t.id, ...actual.tareas.filter((x) => x.padre_id === t.id).map((x) => x.id)]);
+    return actual.horarios.some((h) => fam.has(h.tarea_id) && P[h.persona_id]?.agenda_id === agenda) || (t.recurrencia?.personas || []).some((x) => P[x]?.agenda_id === agenda);
+  };
+  const lunesIso = iso(lunes);
+  const secciones = useMemo(() => {
+    if (!listo) return [];
+    const q = busqueda.trim().toLowerCase();
+    const madres = actual.tareas.filter((t) => !t.padre_id && !t.eliminada_at && enAgenda(t));
+    const lista = madres.filter((t) => {
+      const subs = actual.tareas.filter((x) => x.padre_id === t.id);
+      if (q && !t.titulo.toLowerCase().includes(q) && !subs.some((s) => s.titulo.toLowerCase().includes(q))) return false;
+      if (clienteFiltro && t.cliente_id !== clienteFiltro) return false;
+      const fam = new Set([t.id, ...subs.map((s) => s.id)]);
+      const hs = actual.horarios.filter((h) => fam.has(h.tarea_id));
+      if (ver !== 'todos' && t.estado !== 'pendiente' && !hs.some((h) => h.persona_id === ver) && !(t.recurrencia?.personas || []).includes(ver)) return false;
+      if (t.estado === 'terminada' && hs.length && !hs.some((h) => dias.includes(h.fecha))) return false;
+      return true;
+    });
+    const orden = { P1: 0, P2: 1, P3: 2 };
+    return ESTADOS.map((e) => {
+      const items = lista.filter((t) => t.estado === e.id).sort((a, b) => orden[a.prioridad] - orden[b.prioridad] || a.titulo.localeCompare(b.titulo));
+      const clientesOrden = [...new Set(items.map((t) => t.cliente_id || ''))];
+      return {
+        ...e, abierto: !!abiertos[e.id], total: items.length,
+        grupos: clientesOrden.map((cid) => ({
+          cliente: cid ? nombreCliente(cid) : 'Sin cliente', color: colorCliente(cid),
+          items: items.filter((t) => (t.cliente_id || '') === cid).map((t) => {
+            const subs = actual.tareas.filter((x) => x.padre_id === t.id && !x.eliminada_at).sort((a, b) => a.posicion - b.posicion);
+            const fam = new Set([t.id, ...subs.map((s) => s.id)]);
+            const hs = actual.horarios.filter((h) => fam.has(h.tarea_id));
+            const ids = [...new Set([...hs.map((h) => h.persona_id), ...(t.recurrencia?.personas || [])])];
+            return {
+              id: t.id, titulo: t.titulo, prioridad: t.prioridad, color: colorCliente(t.cliente_id),
+              seleccionada: modal?.tareaId === t.id,
+              arrastre: t.estado !== 'terminada' && ((t.created_at && t.created_at.slice(0, 10) < lunesIso && t.created_at.slice(0, 10) < iso(lunesDe(desdeIso(hoy)))) || hs.some((h) => h.fecha < iso(lunesDe(desdeIso(hoy))))),
+              personas: ids.map((x) => P[x]).filter(Boolean),
+              subs: subs.map((s) => ({ id: s.id, titulo: s.titulo, dot: EST[s.estado].dot, estadoLabel: EST[s.estado].label, agendada: hs.some((h) => h.tarea_id === s.id) })),
+              subsTerminadas: subs.filter((s) => s.estado === 'terminada').length,
+              subsAbiertas: !!subsAbiertas[t.id],
+            };
+          }),
+        })),
+      };
+    });
+  }, [listo, actual, agenda, busqueda, clienteFiltro, ver, abiertos, subsAbiertas, modal, lunesIso]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const papelera = listo ? actual.tareas.filter((t) => !t.padre_id && t.eliminada_at).map((t) => ({
+    id: t.id, titulo: t.titulo, cliente: nombreCliente(t.cliente_id), color: colorCliente(t.cliente_id),
+    dias: Math.max(0, 30 - Math.floor((Date.now() - new Date(t.eliminada_at).getTime()) / 86400000)),
+  })) : [];
+
+  const familiaIds = (id) => [id, ...actual.tareas.filter((t) => t.padre_id === id).map((t) => t.id)];
+  const aPapelera = (id) => {
+    const ahora = new Date().toISOString();
+    const fam = new Set(familiaIds(id));
+    cambiar({ tareas: actual.tareas.map((t) => (fam.has(t.id) ? { ...t, eliminada_at: ahora } : t)) });
+    setModal(null);
+    avisar('Enviada a la papelera. Falta guardar; también puedes deshacer.');
+  };
+  const restaurar = (id) => {
+    const fam = new Set(familiaIds(id));
+    cambiar({ tareas: actual.tareas.map((t) => (fam.has(t.id) ? { ...t, eliminada_at: null } : t)) });
+    avisar('Tarea restaurada. Falta guardar.');
+  };
+  const purgar = (id) => {
+    const fam = new Set(familiaIds(id));
+    cambiar({ tareas: actual.tareas.filter((t) => !fam.has(t.id)), horarios: actual.horarios.filter((h) => !fam.has(h.tarea_id)) });
+    avisar('Se eliminará definitivamente al guardar.');
+  };
+  const agregarRapida = () => {
+    const titulo = rapida.trim(); if (!titulo) return;
+    cambiar({ tareas: [...actual.tareas, { id: uid(), padre_id: null, agenda_id: agenda, cliente_id: null, titulo, estado: 'pendiente', prioridad: 'P2', instrucciones: '', links: [], entregable: '', recurrencia: null, entrega: null, solicitud_id: null, posicion: 0, eliminada_at: null, created_at: new Date().toISOString() }] });
+    setRapida(''); setVerPapelera(false); setAbiertos((a) => ({ ...a, pendiente: true }));
+    avisar('Agregada a Pendiente. Falta guardar.');
+  };
+
+  const guardarDesdeModal = ({ tarea, subs, horarios, idsAnteriores }) => {
+    const viejos = new Set([...idsAnteriores, tarea.id, ...subs.map((s) => s.id)]);
+    const tareaFinal = { ...tarea, created_at: tarea.created_at || new Date().toISOString() };
+    const siguiente = {
+      tareas: [...actual.tareas.filter((t) => !viejos.has(t.id)), tareaFinal, ...subs.map((s) => ({ ...s, created_at: s.created_at || new Date().toISOString() }))],
+      horarios: [...actual.horarios.filter((h) => !viejos.has(h.tarea_id)), ...horarios],
+    };
+    setPasado((p) => [...p, actual].slice(-MAX_HISTORIAL)); setFuturo([]);
+    setActual(siguiente);
+    setModal(null);
+    setAbiertos((a) => ({ ...a, [tareaFinal.estado]: true }));
+    guardar(siguiente, 'Tarea guardada.');
+  };
+
+  const cambiarAlmuerzo = async (persona, hora) => {
+    const { error: e } = await supabase.from('personas').update({ almuerzo: hora }).eq('id', persona.id);
+    if (e) { avisar('No se pudo cambiar el almuerzo: ' + e.message); return; }
+    setBase((b) => ({ ...b, personas: b.personas.map((p) => (p.id === persona.id ? { ...p, almuerzo: hora } : p)) }));
+    avisar(`Almuerzo de ${persona.nombre}: ${hora12(hora)}.`);
+  };
+  const puedeAlmuerzo = (p) => perfil.esAdmin || (p.email && p.email.toLowerCase() === perfil.email.toLowerCase());
+
+  // ---- pendientes por guardar ----
+  let pendientes = 0;
+  if (sucio) {
+    const i = pasado.findIndex((x) => x.tareas === guardado.tareas && x.horarios === guardado.horarios);
+    pendientes = i >= 0 ? pasado.length - i : Math.max(1, pasado.length);
+  }
+
+  if (error && !listo) return <div className="alert" role="alert">{error}</div>;
+  if (!listo) return <div className="empty">Cargando el cronograma…</div>;
+
+  const esHoySemana = iso(lunes) === iso(lunesDe(desdeIso(hoy)));
+
+  return (
+    <>
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">{etiquetaSemana(lunes)}{esHoySemana ? ' · esta semana' : ''}</span>
+          <h1>Cronograma</h1>
+        </div>
+        <div className="row-inline wrap">
+          <div className="seg">
+            <button type="button" onClick={deshacer} disabled={!pasado.length} aria-label="Deshacer" title="Deshacer">↶</button>
+            <button type="button" onClick={rehacer} disabled={!futuro.length} aria-label="Rehacer" title="Rehacer">↷</button>
+          </div>
+          <div className="seg">
+            <button type="button" aria-label="Semana anterior" onClick={() => setLunes((l) => sumarDias(l, -7))}>‹</button>
+            <button type="button" className="on" onClick={() => setLunes(lunesDe(desdeIso(hoy)))}>Hoy</button>
+            <button type="button" aria-label="Semana siguiente" onClick={() => setLunes((l) => sumarDias(l, 7))}>›</button>
+          </div>
+          <button type="button" className="btn btn-dark" onClick={() => setModal({ modo: 'nuevo' })}><span style={{ color: 'var(--lime)' }}>+</span> Nueva tarea completa</button>
+        </div>
+      </header>
+
+      <div className="row-inline wrap between">
+        <div className="row-inline wrap">
+          <div className="seg" role="tablist" aria-label="Agenda">
+            {base.agendas.map((a) => (
+              <button key={a.id} type="button" role="tab" aria-selected={agenda === a.id} className={agenda === a.id ? 'on' : ''} onClick={() => { setAgenda(a.id); setVer('todos'); }}>{a.nombre}</button>
+            ))}
+          </div>
+          <div className="row-inline wrap">
+            <small className="muted">Ver</small>
+            {[{ id: 'todos', nombre: 'Todos juntos', color: '#BADB1C', ini: String(personasAgenda.length) }, ...personasAgenda.map((p) => ({ ...p, ini: p.nombre[0] }))].map((c) => (
+              <button key={c.id} type="button" aria-pressed={ver === c.id} className={'chip-ver' + (ver === c.id ? ' on' : '')} onClick={() => setVer(c.id)}>
+                <span style={{ background: c.color }}>{c.ini}</span>{c.nombre}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="row-inline wrap" aria-label="Mostrar en el calendario">
+          {ESTADOS.map((e) => (
+            <button key={e.id} type="button" aria-pressed={!ocultos[e.id]} className="chip-estado" style={{ opacity: ocultos[e.id] ? 0.45 : 1 }} onClick={() => setOcultos((o) => ({ ...o, [e.id]: !o[e.id] }))}>
+              <span className="estado-dot" style={{ background: e.dot }} />{e.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {error && <div className="alert" role="alert">{error}</div>}
+
+      <div className="crono-layout">
+        <Panel secciones={secciones} toggle={(id) => setAbiertos((a) => ({ ...a, [id]: !a[id] }))}
+          toggleSubs={(id) => setSubsAbiertas((s) => ({ ...s, [id]: !s[id] }))}
+          busqueda={busqueda} setBusqueda={setBusqueda} clienteFiltro={clienteFiltro} setClienteFiltro={setClienteFiltro} clientes={base.clientes}
+          verPapelera={verPapelera} togglePapelera={() => setVerPapelera((v) => !v)} papelera={papelera} restaurar={restaurar} purgar={purgar}
+          rapida={rapida} setRapida={setRapida} agregarRapida={agregarRapida} drag={drag} />
+
+        <div className="crono-agendas">
+          {!visibles.length && <div className="empty">No hay personas en esta agenda.</div>}
+          {visibles.map((p) => (
+            <Agenda key={p.id} persona={p} dias={dias} hoy={hoy} H={H} bloquesDe={bloquesDe} ghost={ghost}
+              puedeAlmuerzo={puedeAlmuerzo(p)} onAlmuerzo={cambiarAlmuerzo} drag={drag} />
+          ))}
+          <p className="muted">Arrastra un bloque para moverlo de hora, de día o a otra persona. Jala el borde inferior para alargarlo. Con <b>Alt</b> al soltar se crea una copia: así una tarea puede ir varios días o repartirse entre varias personas. Los bloques grises son reuniones de Google Calendar.</p>
+        </div>
+      </div>
+
+      {sucio && (
+        <div className="barra-guardar" role="region" aria-label="Cambios sin guardar">
+          <span className="estado-dot" style={{ background: '#E8623A' }} />
+          <b>{pendientes === 1 ? '1 cambio sin guardar' : `${pendientes} cambios sin guardar`}</b>
+          <small className="muted">{externos ? 'Alguien más hizo cambios: se cargan al guardar.' : 'Nada se guarda hasta que le des Guardar.'}</small>
+          <button type="button" className="btn-mini" onClick={deshacer} disabled={!pasado.length}>Deshacer</button>
+          <button type="button" className="btn-mini" onClick={descartar}>Descartar</button>
+          <button type="button" className="btn btn-dark" onClick={() => guardar()} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar cambios'}</button>
+        </div>
+      )}
+
+      {modal && (
+        <TareaModal
+          modo={modal.modo} tarea={modal.tareaId ? T[modal.tareaId] : null}
+          datos={{ ...base, tareas: actual.tareas, horarios: actual.horarios }}
+          agendaId={agenda} personaPorDefecto={ver !== 'todos' ? ver : null} colorDe={colorCliente}
+          onGuardar={guardarDesdeModal} onCancelar={() => setModal(null)} onPapelera={aPapelera} />
+      )}
+
+      {aviso && <div className="toast" role="status" style={{ bottom: sucio ? 96 : 28 }}>{aviso}</div>}
+    </>
+  );
+}
