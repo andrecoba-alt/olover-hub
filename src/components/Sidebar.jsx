@@ -1,0 +1,68 @@
+import { NavLink } from 'react-router-dom';
+import { useAuth } from '../auth/AuthGate.jsx';
+
+const ICON = {
+  inicio: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  solicitudes: 'M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h5l1 3h6l1-3h5',
+  cronograma: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  fees: 'M12 3a9 9 0 1 0 9 9h-9zM15 3.5A9 9 0 0 1 20.5 9H15z',
+  cotizaciones: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5',
+  facturacion: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',
+  productividad: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  recursos: 'M3 6h6l2 2h10v11H3z',
+};
+
+export const MODULOS = [
+  { grupo: 'Operación', items: [
+    { id: 'inicio', label: 'Inicio', to: '/' },
+    { id: 'solicitudes', label: 'Solicitudes', to: '/solicitudes' },
+    { id: 'cronograma', label: 'Cronograma', to: '/cronograma' },
+  ] },
+  { grupo: 'Clientes', items: [{ id: 'fees', label: 'Fees y alcance', to: '/fees' }] },
+  { grupo: 'Administración', admin: true, items: [
+    { id: 'cotizaciones', label: 'Cotizaciones', to: '/cotizaciones' },
+    { id: 'facturacion', label: 'Facturación', to: '/facturacion' },
+    { id: 'productividad', label: 'Productividad', to: '/productividad' },
+  ] },
+  { grupo: 'Equipo', items: [{ id: 'recursos', label: 'Recursos', to: '/recursos' }] },
+];
+
+function Icono({ d, size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+  );
+}
+
+export default function Sidebar({ badges = {} }) {
+  const { perfil, salir } = useAuth();
+  const grupos = MODULOS.filter((g) => !g.admin || perfil.esAdmin);
+  return (
+    <nav className="nav" aria-label="Módulos">
+      <div className="nav-brand"><img src="/logo.svg" alt="OLOVER" /><span>HUB</span></div>
+      {grupos.map((g) => (
+        <div className="nav-group" key={g.grupo}>
+          <div className="nav-title">
+            {g.grupo}
+            {g.admin && (
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" role="img" aria-label="Solo administración"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+            )}
+          </div>
+          {g.items.map((it) => (
+            <NavLink key={it.id} to={it.to} end={it.to === '/'} className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}>
+              <Icono d={ICON[it.id]} />
+              <span>{it.label}</span>
+              {badges[it.id] ? <span className="badge">{badges[it.id]}</span> : null}
+            </NavLink>
+          ))}
+        </div>
+      ))}
+      <div className="nav-user">
+        <span className="avatar">{perfil.foto ? <img src={perfil.foto} alt="" referrerPolicy="no-referrer" /> : (perfil.nombre || perfil.email)[0].toUpperCase()}</span>
+        <span className="who"><b>{perfil.nombre || perfil.email}</b><small>{perfil.esAdmin ? 'Administración' : 'Equipo'}</small></span>
+        <button type="button" className="icon-btn" onClick={salir} aria-label="Cerrar sesión" title="Cerrar sesión">
+          <Icono d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4" size={17} />
+        </button>
+      </div>
+    </nav>
+  );
+}
