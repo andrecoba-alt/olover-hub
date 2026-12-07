@@ -5,6 +5,7 @@ import Sidebar from './components/Sidebar.jsx';
 import Inicio from './pages/Inicio.jsx';
 import Solicitudes from './pages/Solicitudes.jsx';
 import Proximamente from './pages/Proximamente.jsx';
+import TareasProvisional from './pages/TareasProvisional.jsx';
 import { supabase } from './lib/supabase.js';
 
 function SoloAdmin({ children }) {
@@ -32,7 +33,7 @@ function Shell() {
         <Routes>
           <Route path="/" element={<Inicio porRevisar={porRevisar} />} />
           <Route path="/solicitudes" element={<Solicitudes />} />
-          <Route path="/cronograma" element={<Proximamente titulo="Cronograma" texto="Aquí va el nuevo cronograma por horas, con animadores, diseñadores y proveedores. Mientras tanto, el equipo sigue usando Crono." />} />
+          <Route path="/cronograma" element={<TareasProvisional />} />
           <Route path="/fees" element={<Proximamente titulo="Fees y alcance" />} />
           <Route path="/cotizaciones" element={<SoloAdmin><Proximamente titulo="Cotizaciones" /></SoloAdmin>} />
           <Route path="/facturacion" element={<SoloAdmin><Proximamente titulo="Facturación" /></SoloAdmin>} />
