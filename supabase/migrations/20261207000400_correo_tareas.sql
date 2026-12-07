@@ -1,7 +1,7 @@
 -- OLOVER Hub · Correo de la solicitud a quien se le agenda la tarea
 -- 1) Cuando una tarea que salió de un correo se le agenda a alguien, el Hub le envía ese correo
 --    (en el mismo hilo del cliente, con los adjuntos). Al responderlo, le llega al cliente con copia a solicitudes@.
--- 2) Si la respuesta lleva el link del entregable, la tarea (o su subtarea) queda Terminada.
+-- 2) Si la respuesta lleva el link del entregable, la tarea (o su subtarea) pasa a Revisión.
 -- Se puede ejecutar más de una vez sin problema.
 
 -- Correos del equipo (para saber a quién enviarle y reconocer sus respuestas)

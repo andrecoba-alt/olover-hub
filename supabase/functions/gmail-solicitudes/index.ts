@@ -3,7 +3,7 @@
 // Se ejecuta cada 2 minutos (ver cron.sql). Nunca crea tareas por su cuenta: solo deja la
 // solicitud en estado 'revisar' para que alguien la confirme en la pantalla Solicitudes.
 // Además: envía el correo de la solicitud a quien se le agenda la tarea, y si esa persona
-// responde con el link del entregable, marca la tarea como Terminada.
+// responde con el link del entregable, pasa la tarea a Revisión.
 //
 // Variables (supabase secrets set ...):
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GMAIL_REFRESH_TOKEN  → acceso al buzón solicitudes@
@@ -225,7 +225,7 @@ async function clasificar(c: { de: string; email: string; asunto: string; texto:
 // ---- Correo de la solicitud para quien tiene la tarea ----------------------------------------
 // Cuando una tarea que salió de un correo se le agenda a alguien, se le envía ese correo dentro del
 // mismo hilo del cliente, con los adjuntos. "Responder" le escribe al cliente con copia a solicitudes@.
-// Si esa respuesta trae el link del entregable, la tarea queda Terminada.
+// Si esa respuesta trae el link del entregable, la tarea pasa a Revisión (André la marca Terminada).
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -381,7 +381,7 @@ async function enviarCorreoHilo(
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#101523">
 <p>Hola ${escaparHtml(saludo)}, esta solicitud quedó a ${agenda.length > 1 ? "su" : "tu"} cargo: <b>${escaparHtml(tarea.titulo)}</b>${tarea.entrega ? ` · entrega ${escaparHtml(fechaCorta(tarea.entrega))}` : ""}.</p>
 <ul style="margin:0 0 8px 18px;padding:0">${lineas}</ul>
-<p style="color:#555">Usa <b>Responder</b> para escribirle al cliente; solicitudes@ queda en copia. Cuando envíes el entregable, incluye el link y la tarea quedará como Terminada en el Hub.${sinAdjuntar.length ? ` Estos adjuntos pesan mucho y no se incluyeron: ${escaparHtml(sinAdjuntar.join(", "))}.` : ""}</p>
+<p style="color:#555">Usa <b>Responder</b> para escribirle al cliente; solicitudes@ queda en copia. Cuando envíes el entregable, incluye el link: la tarea pasará a Revisión en el Hub.${sinAdjuntar.length ? ` Estos adjuntos pesan mucho y no se incluyeron: ${escaparHtml(sinAdjuntar.join(", "))}.` : ""}</p>
 </div>
 <br><div>El ${escaparHtml(fecha)}, ${escaparHtml(de)} escribió:</div>
 <blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${original}</blockquote>`;
@@ -415,9 +415,9 @@ async function enviarCorreoHilo(
   if (!r.ok) throw new Error(`Gmail no envió el correo (${r.status}): ${await r.text()}`);
 }
 
-// Respuesta de alguien del equipo con link → su parte de la tarea queda Terminada.
+// Respuesta de alguien del equipo con link → su parte de la tarea pasa a Revisión (André la pasa a Terminada).
 async function marcarEntregada(db: Db, tareaId: string, personaId: string, link: string): Promise<boolean> {
-  const { data: madre } = await db.from("tareas").select("id, padre_id, estado, entregable, recurrencia").eq("id", tareaId).maybeSingle();
+  const { data: madre } = await db.from("tareas").select("id, padre_id").eq("id", tareaId).maybeSingle();
   if (!madre) return false;
   const raizId = (madre.padre_id as string) || (madre.id as string);
   const { data: todas } = await db.from("tareas").select("id, padre_id, estado, entregable, recurrencia")
@@ -431,19 +431,19 @@ async function marcarEntregada(db: Db, tareaId: string, personaId: string, link:
   for (const x of todas) if (((x.recurrencia as { personas?: string[] } | null)?.personas ?? []).includes(personaId)) suyas.add(x.id as string);
 
   const conLink = (e: string) => (e.includes(link) ? e : e ? `${e}\n${link}` : link);
-  const ahora = new Date().toISOString();
-  const subsSuyas = subs.filter((s: Fila) => suyas.has(s.id as string));
-  // Si la persona tiene la tarea completa (o no hay subtareas suyas), se cierra toda; si no, solo sus piezas.
-  const cerrarTodo = suyas.has(raizId) || !subsSuyas.length;
-  const aCerrar = cerrarTodo ? subs : subsSuyas;
-  for (const s of aCerrar) {
-    if (s.estado === "terminada") continue;
-    await db.from("tareas").update({ estado: "terminada", entregable: conLink((s.entregable as string) ?? "") }).eq("id", s.id);
+  const aRevision = (estado: string) => (estado === "terminada" ? "terminada" : "revision");
+  // Si la persona tiene la tarea completa (o no hay subtareas suyas), pasa toda; si no, solo sus piezas.
+  const subsSuyas = subs.filter((x: Fila) => suyas.has(x.id as string));
+  const aMover = suyas.has(raizId) || !subsSuyas.length ? subs : subsSuyas;
+  for (const x of aMover) {
+    if (x.estado === "terminada") continue;
+    await db.from("tareas").update({ estado: "revision", entregable: conLink((x.entregable as string) ?? "") }).eq("id", x.id);
   }
-  const quedan = subs.filter((s: Fila) => s.estado !== "terminada" && !aCerrar.includes(s));
-  const cambios: Record<string, unknown> = { entregable: conLink((raiz.entregable as string) ?? ""), entregada_por_correo_at: ahora };
-  if (cerrarTodo || !quedan.length) cambios.estado = "terminada";
-  const { error } = await db.from("tareas").update(cambios).eq("id", raizId);
+  const { error } = await db.from("tareas").update({
+    estado: aRevision(raiz.estado as string),
+    entregable: conLink((raiz.entregable as string) ?? ""),
+    entregada_por_correo_at: new Date().toISOString(),
+  }).eq("id", raizId);
   if (error) throw error;
   return true;
 }
