@@ -10,13 +10,15 @@ import { supabase } from './lib/supabase.js';
 
 function SoloAdmin({ children }) {
   const { perfil } = useAuth();
-  return perfil.esAdmin ? children : <Navigate to="/" replace />;
+  return perfil.esAdmin ? children : <Navigate to="/cronograma" replace />;
 }
 
 function Shell() {
+  const { perfil } = useAuth();
   const [porRevisar, setPorRevisar] = useState(0);
 
   useEffect(() => {
+    if (!perfil.esAdmin) return undefined;
     const contar = () => supabase.from('solicitudes').select('id', { count: 'exact', head: true })
       .eq('estado', 'revisar').then(({ count }) => setPorRevisar(count || 0));
     contar();
@@ -24,17 +26,17 @@ function Shell() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'solicitudes' }, contar)
       .subscribe();
     return () => { supabase.removeChannel(canal); };
-  }, []);
+  }, [perfil.esAdmin]);
 
   return (
     <div className="shell">
       <aside className="side"><Sidebar badges={{ solicitudes: porRevisar }} /></aside>
       <main className="main">
         <Routes>
-          <Route path="/" element={<Inicio porRevisar={porRevisar} />} />
-          <Route path="/solicitudes" element={<Solicitudes />} />
+          <Route path="/" element={perfil.esAdmin ? <Inicio porRevisar={porRevisar} /> : <Navigate to="/cronograma" replace />} />
+          <Route path="/solicitudes" element={<SoloAdmin><Solicitudes /></SoloAdmin>} />
           <Route path="/cronograma" element={<TareasProvisional />} />
-          <Route path="/fees" element={<Proximamente titulo="Fees y alcance" />} />
+          <Route path="/fees" element={<SoloAdmin><Proximamente titulo="Fees y alcance" /></SoloAdmin>} />
           <Route path="/cotizaciones" element={<SoloAdmin><Proximamente titulo="Cotizaciones" /></SoloAdmin>} />
           <Route path="/facturacion" element={<SoloAdmin><Proximamente titulo="Facturación" /></SoloAdmin>} />
           <Route path="/productividad" element={<SoloAdmin><Proximamente titulo="Productividad" /></SoloAdmin>} />

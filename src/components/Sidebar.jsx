@@ -14,11 +14,11 @@ const ICON = {
 
 export const MODULOS = [
   { grupo: 'Operación', items: [
-    { id: 'inicio', label: 'Inicio', to: '/' },
-    { id: 'solicitudes', label: 'Solicitudes', to: '/solicitudes' },
+    { id: 'inicio', label: 'Inicio', to: '/', admin: true },
+    { id: 'solicitudes', label: 'Solicitudes', to: '/solicitudes', admin: true },
     { id: 'cronograma', label: 'Cronograma', to: '/cronograma' },
   ] },
-  { grupo: 'Clientes', items: [{ id: 'fees', label: 'Fees y alcance', to: '/fees' }] },
+  { grupo: 'Clientes', admin: true, items: [{ id: 'fees', label: 'Fees y alcance', to: '/fees' }] },
   { grupo: 'Administración', admin: true, items: [
     { id: 'cotizaciones', label: 'Cotizaciones', to: '/cotizaciones' },
     { id: 'facturacion', label: 'Facturación', to: '/facturacion' },
@@ -35,7 +35,10 @@ function Icono({ d, size = 18 }) {
 
 export default function Sidebar({ badges = {} }) {
   const { perfil, salir } = useAuth();
-  const grupos = MODULOS.filter((g) => !g.admin || perfil.esAdmin);
+  // Administración ve todo; el resto del equipo solo Cronograma y Recursos.
+  const grupos = MODULOS.filter((g) => !g.admin || perfil.esAdmin)
+    .map((g) => ({ ...g, items: g.items.filter((it) => !it.admin || perfil.esAdmin) }))
+    .filter((g) => g.items.length);
   return (
     <nav className="nav" aria-label="Módulos">
       <div className="nav-brand"><img src="/logo.svg" alt="OLOVER" /><span>HUB</span></div>
@@ -43,7 +46,7 @@ export default function Sidebar({ badges = {} }) {
         <div className="nav-group" key={g.grupo}>
           <div className="nav-title">
             {g.grupo}
-            {g.admin && (
+            {g.grupo === 'Administración' && (
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" role="img" aria-label="Solo administración"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
             )}
           </div>
