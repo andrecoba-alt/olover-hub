@@ -39,7 +39,7 @@ export default function Inicio({ porRevisar }) {
       supabase.from('recordatorios').select('id, texto, hecho_at, created_at').order('created_at'),
       supabase.from('avisos').select('id, texto, hasta, created_at').or(`hasta.is.null,hasta.gte.${hoy}`).order('created_at', { ascending: false }),
       supabase.from('ausencias').select('id, persona_id, desde, hasta, motivo').lte('desde', semana7[6]).gte('hasta', lunes).order('desde'),
-      supabase.from('noticias').select('*').order('fecha', { ascending: false }).order('posicion').limit(6),
+      supabase.from('noticias').select('*').gte('fecha', iso(sumarDias(desdeIso(lunes), -7))).order('fecha', { ascending: false }).order('posicion').limit(60),
     ]);
     // Si aún no existe la columna de cumpleaños, se cargan las personas sin ella.
     if (pe.error) Object.assign(pe, await supabase.from('personas').select('id, nombre, color, almuerzo, agenda_id, posicion').eq('activo', true).order('posicion'));
@@ -54,6 +54,7 @@ export default function Inicio({ porRevisar }) {
       personas: pe.data, clientes: cl.data, tareas: ta.data, horarios: ho.data, eventos: ev.error ? [] : ev.data,
       recordatorios: re.error ? null : re.data, avisos: av.error ? null : av.data, ausencias: au.error ? null : au.data,
       noticias: no.error ? null : (no.data || []).filter((n) => n.fecha === fechaNoticias),
+      noticiasAntes: no.error ? [] : (no.data || []).filter((n) => n.fecha !== fechaNoticias),
       asignaciones: ha.data || [], conEntrega,
     });
   }, [hoy, lunes, en7]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -161,7 +162,7 @@ export default function Inicio({ porRevisar }) {
         </div>
       </section>
 
-      <Noticias noticias={d.noticias} />
+      <Noticias noticias={d.noticias} antes={d.noticiasAntes} lunes={lunes} />
     </div>
   );
 }
@@ -447,8 +448,13 @@ function ParaAprobar({ tareas, C, recargar }) {
 
 const traducida = (url) => `https://translate.google.com/translate?sl=auto&tl=es&u=${encodeURIComponent(url)}`;
 
-function Noticias({ noticias }) {
+function Noticias({ noticias, antes, lunes }) {
+  const [verSemana, setVerSemana] = useState(false);
+  const [verPasada, setVerPasada] = useState(false);
   if (noticias === null) return null;
+  const estaSemana = antes.filter((n) => n.fecha >= lunes);
+  const pasada = antes.filter((n) => n.fecha < lunes);
+  const porDia = (lista) => [...new Set(lista.map((n) => n.fecha))].map((f) => ({ f, ns: lista.filter((n) => n.fecha === f) }));
   return (
     <section className="ini-noticias">
       <div className="ini-head"><h2>Para estar al día</h2>{noticias[0] && <small className="ini-nota">{diaCorto(noticias[0].fecha)}</small>}</div>
@@ -456,7 +462,49 @@ function Noticias({ noticias }) {
       <div className="ini-noticias-grid">
         {noticias.map((n) => <Noticia key={n.id} n={n} />)}
       </div>
+      {(estaSemana.length > 0 || pasada.length > 0) && (
+        <div className="ini-archivo">
+          {estaSemana.length > 0 && (
+            <button type="button" className="btn btn-light btn-sm" onClick={() => setVerSemana((v) => !v)} aria-expanded={verSemana}>
+              {verSemana ? 'Ocultar las de esta semana' : `Ver las de esta semana (${estaSemana.length})`}
+            </button>
+          )}
+          {pasada.length > 0 && (
+            <button type="button" className="btn btn-light btn-sm" onClick={() => setVerPasada((v) => !v)} aria-expanded={verPasada}>
+              {verPasada ? 'Ocultar la semana pasada' : `Semana pasada (${pasada.length})`}
+            </button>
+          )}
+        </div>
+      )}
+      {verSemana && porDia(estaSemana).map(({ f, ns }) => <DiaNoticias key={f} fecha={f} ns={ns} />)}
+      {verPasada && porDia(pasada).map(({ f, ns }) => <DiaNoticias key={f} fecha={f} ns={ns} />)}
     </section>
+  );
+}
+
+function DiaNoticias({ fecha, ns }) {
+  return (
+    <div className="ini-dia-noticias">
+      <h3 className="ini-sub">{fechaLarga(fecha)}</h3>
+      <ul>
+        {ns.map((n) => {
+          const enIngles = n.idioma && n.idioma !== 'es';
+          return (
+            <li key={n.id}>
+              <a className="ini-mini-foto" href={n.url} target="_blank" rel="noreferrer" tabIndex={-1} aria-hidden="true">
+                {n.imagen ? <img src={n.imagen} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}
+              </a>
+              <span className="ini-que">
+                <a className="ini-noticia-titulo" href={n.url} target="_blank" rel="noreferrer">{n.titulo}</a>
+                <small>{n.categoria} · {n.fuente}{enIngles ? ' · en inglés' : ''}</small>
+                <span className="ini-mini-resumen">{n.resumen}</span>
+              </span>
+              {enIngles && <a className="ini-mini-trad" href={traducida(n.url)} target="_blank" rel="noreferrer">Leer en español ↗</a>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

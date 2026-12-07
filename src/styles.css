@@ -376,6 +376,15 @@ button { cursor: pointer; }
 .ini-noticia-pie small { font-size: 12px; color: var(--muted); }
 .ini-noticia-pie a { font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 
+.ini-archivo { display: flex; flex-wrap: wrap; gap: 8px; }
+.ini-dia-noticias { display: flex; flex-direction: column; gap: 6px; }
+.ini-dia-noticias ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ini-dia-noticias li { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+.ini-mini-foto { width: 120px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; flex: none; background: linear-gradient(135deg, var(--lime), #DDEFA0 55%, #C9D6FA); }
+.ini-mini-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ini-mini-resumen { font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.ini-mini-trad { font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; flex: none; }
+@media (max-width: 700px) { .ini-mini-foto { width: 84px; } .ini-dia-noticias li { flex-wrap: wrap; } }
 .ini-form-ausencia { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ini-form-ausencia select, .ini-form-ausencia input { height: 38px; border: 1px solid var(--line-2); border-radius: 10px; padding: 0 10px; font-size: 14px; background: #FFFFFF; }
 .ini-form-ausencia label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
