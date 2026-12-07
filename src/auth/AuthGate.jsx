@@ -2,6 +2,13 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { supabase, configurado, DOMINIO } from '../lib/supabase.js';
 
 const AuthCtx = createContext(null);
+
+// Lo que trae la dirección al volver de Google (se lee antes de que Supabase la limpie).
+const URL_INICIAL = typeof window !== 'undefined' ? window.location.search + window.location.hash : '';
+const DIAG = {
+  volvio: /[?&#](code|access_token|error)=/.test(URL_INICIAL),
+  tipo: /access_token=/.test(URL_INICIAL) ? 'token' : /[?&]code=/.test(URL_INICIAL) ? 'código' : /error=/.test(URL_INICIAL) ? 'error' : 'nada',
+};
 export const useAuth = () => useContext(AuthCtx);
 
 function GoogleIcon() {
@@ -68,8 +75,14 @@ export default function AuthGate({ children }) {
       setError('No se pudo entrar: ' + motivo.replace(/\+/g, ' '));
       window.history.replaceState(null, '', window.location.pathname);
     }
-    supabase.auth.getSession().then(({ data, error: e }) => {
+    supabase.auth.initialize().then((r) => {
+      if (r && r.error) setError('No se pudo entrar: ' + r.error.message);
+      return supabase.auth.getSession();
+    }).then(({ data, error: e }) => {
       if (e) setError('No se pudo entrar: ' + e.message);
+      if (!data.session && DIAG.volvio && !motivo) {
+        setError((prev) => prev || `Google respondió (${DIAG.tipo}), pero no se abrió la sesión. Mándale esta captura a Claude.`);
+      }
       setSession(data.session);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_evento, s) => setSession(s));
