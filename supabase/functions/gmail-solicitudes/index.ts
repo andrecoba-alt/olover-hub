@@ -91,6 +91,20 @@ function remitente(from: string) {
   return m ? { nombre: m[1].trim() || m[2], email: m[2].toLowerCase() } : { nombre: from, email: from.toLowerCase() };
 }
 
+// Clave de servidor de Supabase: la antigua (service_role) o la nueva (secret), la que exista.
+function claveServidor(): string {
+  const vieja = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (vieja) return vieja;
+  const nueva = Deno.env.get("SUPABASE_SECRET_KEY");
+  if (nueva) return nueva;
+  try {
+    const varias = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    const una = varias.default ?? Object.values(varias)[0];
+    if (typeof una === "string" && una) return una;
+  } catch { /* sigue abajo */ }
+  throw new Error("Falta la clave de servidor de Supabase (SUPABASE_SERVICE_ROLE_KEY o SUPABASE_SECRET_KEY)");
+}
+
 // ---- Gmail --------------------------------------------------------------------------------
 
 async function tokenGoogle(): Promise<string> {
@@ -211,7 +225,7 @@ Deno.serve(async (req) => {
   if (req.headers.get("x-cron-secret") !== env("CRON_SECRET")) {
     return new Response("No autorizado", { status: 401 });
   }
-  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+  const db = createClient(env("SUPABASE_URL"), claveServidor(), { auth: { persistSession: false } });
   const resumen = { revisados: 0, nuevas: 0, respuestas: 0, ignorados: 0, errores: [] as string[] };
 
   try {
