@@ -10,7 +10,7 @@ import { supabase } from './lib/supabase.js';
 
 function SoloAdmin({ children }) {
   const { perfil } = useAuth();
-  return perfil.esAdmin ? children : <Navigate to="/cronograma" replace />;
+  return perfil.esAdmin ? children : <Navigate to="/" replace />;
 }
 
 function Shell() {
@@ -33,7 +33,7 @@ function Shell() {
       <aside className="side"><Sidebar badges={{ solicitudes: porRevisar }} /></aside>
       <main className="main">
         <Routes>
-          <Route path="/" element={perfil.esAdmin ? <Inicio porRevisar={porRevisar} /> : <Navigate to="/cronograma" replace />} />
+          <Route path="/" element={<Inicio porRevisar={porRevisar} />} />
           <Route path="/solicitudes" element={<SoloAdmin><Solicitudes /></SoloAdmin>} />
           <Route path="/cronograma" element={<Cronograma />} />
           <Route path="/fees" element={<SoloAdmin><Proximamente titulo="Fees y alcance" /></SoloAdmin>} />

@@ -14,7 +14,7 @@ const ICON = {
 
 export const MODULOS = [
   { grupo: 'Operación', items: [
-    { id: 'inicio', label: 'Inicio', to: '/', admin: true },
+    { id: 'inicio', label: 'Inicio', to: '/' },
     { id: 'solicitudes', label: 'Solicitudes', to: '/solicitudes', admin: true },
     { id: 'cronograma', label: 'Cronograma', to: '/cronograma' },
   ] },
@@ -35,7 +35,7 @@ function Icono({ d, size = 18 }) {
 
 export default function Sidebar({ badges = {} }) {
   const { perfil, salir } = useAuth();
-  // Administración ve todo; el resto del equipo solo Cronograma y Recursos.
+  // Administración ve todo; el resto del equipo, Inicio, Cronograma y Recursos.
   const grupos = MODULOS.filter((g) => !g.admin || perfil.esAdmin)
     .map((g) => ({ ...g, items: g.items.filter((it) => !it.admin || perfil.esAdmin) }))
     .filter((g) => g.items.length);

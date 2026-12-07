@@ -79,6 +79,12 @@ npm install
 npm run dev                  # http://localhost:5173
 ```
 
+## Inicio
+
+- Para todos: Mi día (hoy, con almuerzo y reuniones), recordatorios privados, entregas próximas, avisos del estudio, quién no está esta semana (festivos, ausencias, cumpleaños) y 3 noticias del día.
+- Administración además: horas asignadas del equipo esta semana, tareas en Revisión para aprobar y solicitudes por revisar.
+- Activar: desplegar `supabase/functions/noticias-diarias` (sin verificar JWT) y ejecutar `supabase/PASO-INICIO.sql`.
+
 ## Cronograma
 
 - Agendas por horas de Animadores, Diseñadores y Proveedores, por persona o todos juntos; festivos de Colombia y almuerzo de cada persona (cada quien cambia el suyo).
