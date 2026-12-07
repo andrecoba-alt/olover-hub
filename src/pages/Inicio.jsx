@@ -39,7 +39,7 @@ export default function Inicio({ porRevisar }) {
       supabase.from('recordatorios').select('id, texto, hecho_at, created_at').order('created_at'),
       supabase.from('avisos').select('id, texto, hasta, created_at').or(`hasta.is.null,hasta.gte.${hoy}`).order('created_at', { ascending: false }),
       supabase.from('ausencias').select('id, persona_id, desde, hasta, motivo').lte('desde', semana7[6]).gte('hasta', lunes).order('desde'),
-      supabase.from('noticias').select('id, fecha, categoria, titulo, resumen, fuente, url').order('fecha', { ascending: false }).order('posicion').limit(6),
+      supabase.from('noticias').select('*').order('fecha', { ascending: false }).order('posicion').limit(6),
     ]);
     // Si aún no existe la columna de cumpleaños, se cargan las personas sin ella.
     if (pe.error) Object.assign(pe, await supabase.from('personas').select('id, nombre, color, almuerzo, agenda_id, posicion').eq('activo', true).order('posicion'));
@@ -445,6 +445,8 @@ function ParaAprobar({ tareas, C, recargar }) {
   );
 }
 
+const traducida = (url) => `https://translate.google.com/translate?sl=auto&tl=es&u=${encodeURIComponent(url)}`;
+
 function Noticias({ noticias }) {
   if (noticias === null) return null;
   return (
@@ -452,15 +454,33 @@ function Noticias({ noticias }) {
       <div className="ini-head"><h2>Para estar al día</h2>{noticias[0] && <small className="ini-nota">{diaCorto(noticias[0].fecha)}</small>}</div>
       {!noticias.length && <p className="ini-vacio">Las noticias del día aparecen cada mañana de lunes a viernes.</p>}
       <div className="ini-noticias-grid">
-        {noticias.map((n) => (
-          <a key={n.id} className="card ini-noticia" href={n.url} target="_blank" rel="noreferrer">
-            <span className="chip">{n.categoria}</span>
-            <b>{n.titulo}</b>
-            <p>{n.resumen}</p>
-            <small>{n.fuente} ↗</small>
-          </a>
-        ))}
+        {noticias.map((n) => <Noticia key={n.id} n={n} />)}
       </div>
     </section>
+  );
+}
+
+function Noticia({ n }) {
+  const [sinFoto, setSinFoto] = useState(!n.imagen);
+  const enIngles = n.idioma && n.idioma !== 'es';
+  return (
+    <article className="card ini-noticia">
+      <a className="ini-noticia-foto" href={n.url} target="_blank" rel="noreferrer" tabIndex={-1} aria-hidden="true">
+        {sinFoto
+          ? <span className="ini-noticia-sinfoto">{n.categoria}</span>
+          : <img src={n.imagen} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setSinFoto(true)} />}
+      </a>
+      <div className="ini-noticia-texto">
+        <span className="chip">{n.categoria}</span>
+        <a className="ini-noticia-titulo" href={n.url} target="_blank" rel="noreferrer">{n.titulo}</a>
+        <p>{n.resumen}</p>
+        <div className="ini-noticia-pie">
+          <small>{n.fuente}{enIngles ? ' · en inglés' : ''}</small>
+          {enIngles
+            ? <a href={traducida(n.url)} target="_blank" rel="noreferrer">Leer en español ↗</a>
+            : <a href={n.url} target="_blank" rel="noreferrer">Leer ↗</a>}
+        </div>
+      </div>
+    </article>
   );
 }

@@ -361,12 +361,20 @@ button { cursor: pointer; }
 .ini-noticias { display: flex; flex-direction: column; gap: 12px; }
 .ini-noticias-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 @media (max-width: 1080px) { .ini-noticias-grid { grid-template-columns: 1fr; } }
-.ini-noticia { padding: 20px; display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: var(--ink); transition: border-color .15s, box-shadow .15s; }
-.ini-noticia:hover { color: var(--ink); border-color: var(--line-2); box-shadow: 0 6px 20px rgba(16,21,35,0.07); }
+.ini-noticia { padding: 0; overflow: hidden; display: flex; flex-direction: column; transition: border-color .15s, box-shadow .15s; }
+.ini-noticia:hover { border-color: var(--line-2); box-shadow: 0 6px 20px rgba(16,21,35,0.07); }
+.ini-noticia-foto { display: block; text-decoration: none; aspect-ratio: 16 / 9; background: var(--soft); overflow: hidden; }
+.ini-noticia-foto img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s; }
+.ini-noticia:hover .ini-noticia-foto img { transform: scale(1.03); }
+.ini-noticia-sinfoto { width: 100%; height: 100%; display: flex; align-items: flex-end; padding: 16px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--navy); background: linear-gradient(135deg, var(--lime), #DDEFA0 55%, #C9D6FA); }
+.ini-noticia-texto { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .ini-noticia .chip { align-self: flex-start; background: #EEF6C8; color: #3D4A06; }
-.ini-noticia b { font-size: 15px; line-height: 1.35; }
+.ini-noticia-titulo { font-size: 16px; font-weight: 700; line-height: 1.35; color: var(--ink); text-decoration: none; }
+.ini-noticia-titulo:hover { color: var(--blue); }
 .ini-noticia p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); flex: 1; }
-.ini-noticia small { font-size: 12px; font-weight: 600; color: var(--blue); }
+.ini-noticia-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ini-noticia-pie small { font-size: 12px; color: var(--muted); }
+.ini-noticia-pie a { font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 
 .ini-form-ausencia { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ini-form-ausencia select, .ini-form-ausencia input { height: 38px; border: 1px solid var(--line-2); border-radius: 10px; padding: 0 10px; font-size: 14px; background: #FFFFFF; }
