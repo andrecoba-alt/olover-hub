@@ -23,9 +23,7 @@ Pega el contenido de `supabase/migrations/20261207000300_calendario.sql` y dale 
 3. **ID de cliente**: el número de la parte 2. **Permisos de OAuth**: `https://www.googleapis.com/auth/calendar` › **Autorizar**.
 
 ## Parte 4 · Supabase
-1. **Edge Functions › Secrets**, agrega dos (abre el archivo JSON descargado con el Bloc de notas o TextEdit):
-   - `GOOGLE_SA_EMAIL` → el valor de `client_email`
-   - `GOOGLE_SA_KEY` → el valor de `private_key` completo, desde `-----BEGIN` hasta `END PRIVATE KEY-----\n` 🔑
+1. **Edge Functions › Secrets**: agrega uno llamado `GOOGLE_SA_JSON` y en el valor pega **todo** el contenido del archivo JSON descargado (ábrelo con TextEdit o el Bloc de notas) 🔑.
 2. **Edge Functions › Deploy a new function › Via Editor** › nombre `calendario-sync` › pega el código de `supabase/functions/calendario-sync/index.ts` › **Deploy**. En sus ajustes, apaga **Verify JWT** › **Save changes**.
 3. **SQL Editor**: pega `supabase/cron-calendario.sql` y dale **Run**.
 

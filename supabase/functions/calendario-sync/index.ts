@@ -8,7 +8,8 @@
 //
 // Usa una cuenta de servicio con delegación de dominio (la autoriza la administradora de
 // Google Workspace una sola vez). Variables:
-//   GOOGLE_SA_EMAIL  → client_email del archivo JSON de la cuenta de servicio
+//   GOOGLE_SA_JSON   → el archivo JSON completo de la cuenta de servicio (lo más fácil)
+//   o bien GOOGLE_SA_EMAIL (client_email) y GOOGLE_SA_KEY (private_key) por separado
 //   GOOGLE_SA_KEY    → private_key del mismo archivo
 //   CRON_SECRET      → el mismo de la función del correo
 // SUPABASE_URL y la clave de servidor ya vienen dentro de Supabase.
@@ -26,6 +27,17 @@ const env = (k: string): string => {
   if (!v) throw new Error(`Falta la variable ${k}`);
   return v;
 };
+
+// Credenciales de la cuenta de servicio: el JSON completo, o correo y llave por separado.
+function cuentaServicio(): { email: string; llave: string } {
+  const json = Deno.env.get("GOOGLE_SA_JSON");
+  if (json) {
+    const j = JSON.parse(json.trim());
+    return { email: j.client_email, llave: j.private_key };
+  }
+  return { email: env("GOOGLE_SA_EMAIL"), llave: env("GOOGLE_SA_KEY").trim().replace(/^"|"$/g, "") };
+}
+
 
 function claveServidor(): string {
   const vieja = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -76,7 +88,7 @@ const b64url = (data: Uint8Array | string) => {
 let llavePrivada: CryptoKey | null = null;
 async function llave(): Promise<CryptoKey> {
   if (llavePrivada) return llavePrivada;
-  const pem = env("GOOGLE_SA_KEY").replace(/\\n/g, "\n").replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const pem = cuentaServicio().llave.replace(/\\n/g, "\n").replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
   const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
   llavePrivada = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
   return llavePrivada;
@@ -87,7 +99,7 @@ async function tokenPara(email: string): Promise<string> {
   const ahora = Math.floor(Date.now() / 1000);
   const cabecera = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const datos = b64url(JSON.stringify({
-    iss: env("GOOGLE_SA_EMAIL"), sub: email, scope: "https://www.googleapis.com/auth/calendar",
+    iss: cuentaServicio().email, sub: email, scope: "https://www.googleapis.com/auth/calendar",
     aud: "https://oauth2.googleapis.com/token", iat: ahora, exp: ahora + 3600,
   }));
   const firma = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", await llave(), new TextEncoder().encode(`${cabecera}.${datos}`)));
