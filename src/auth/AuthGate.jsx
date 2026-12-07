@@ -61,7 +61,17 @@ export default function AuthGate({ children }) {
 
   useEffect(() => {
     if (!configurado) return;
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    // Si Google o Supabase rechazaron el ingreso, el motivo viene en la dirección: lo mostramos.
+    const params = new URLSearchParams(window.location.search + '&' + window.location.hash.replace(/^#/, ''));
+    const motivo = params.get('error_description') || params.get('error');
+    if (motivo) {
+      setError('No se pudo entrar: ' + motivo.replace(/\+/g, ' '));
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    supabase.auth.getSession().then(({ data, error: e }) => {
+      if (e) setError('No se pudo entrar: ' + e.message);
+      setSession(data.session);
+    });
     const { data: sub } = supabase.auth.onAuthStateChange((_evento, s) => setSession(s));
     return () => sub.subscription.unsubscribe();
   }, []);
