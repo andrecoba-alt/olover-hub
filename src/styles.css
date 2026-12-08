@@ -445,3 +445,5 @@ button { cursor: pointer; }
 .adjunto-pdf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--soft); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
 .cabecera-cot { grid-template-columns: 2fr 1fr 1fr; }
 @media (max-width: 720px) { .cabecera-cot { grid-template-columns: 1fr; } }
+
+.stack { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }

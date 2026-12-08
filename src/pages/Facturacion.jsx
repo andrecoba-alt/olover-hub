@@ -1,0 +1,285 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { supabase } from '../lib/supabase.js';
+import { cop, hoyBogota } from '../lib/moneda.js';
+
+const TABS = [
+  ['por', 'Por facturar'],
+  ['facturadas', 'Facturadas'],
+  ['sin', 'Facturas sin cotización'],
+  ['cartera', 'Cartera'],
+];
+
+const dias = (desde) => Math.max(0, Math.floor((Date.now() - new Date(desde).getTime()) / 86400000));
+const fechaCorta = (f) => (f ? new Date(f + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+
+export default function Facturacion() {
+  const [tab, setTab] = useState('por');
+  const [cots, setCots] = useState(null);
+  const [facts, setFacts] = useState(null);
+  const [vinculos, setVinculos] = useState([]);
+  const [error, setError] = useState('');
+  const [aviso, setAviso] = useState('');
+  const [sincronizando, setSincronizando] = useState(false);
+  const [abierta, setAbierta] = useState(null);
+
+  const cargar = useCallback(async () => {
+    const [c, f, v] = await Promise.all([
+      supabase.from('cotizaciones')
+        .select('id, consecutivo, titulo, fecha, total, subtotal, respondida_at, sin_factura, sin_factura_motivo, cliente_id, clientes(id, nombre, siigo_identificacion)')
+        .eq('estado', 'aceptada').order('respondida_at', { ascending: false, nullsFirst: false }).limit(500),
+      supabase.from('siigo_facturas').select('*').order('fecha', { ascending: false }).limit(2000),
+      supabase.from('cotizacion_facturas').select('cotizacion_id, factura_id').limit(5000),
+    ]);
+    const e = c.error || f.error || v.error;
+    if (e) { setError(e.message); return; }
+    setError(''); setCots(c.data); setFacts(f.data); setVinculos(v.data);
+  }, []);
+
+  useEffect(() => { cargar(); }, [cargar]);
+  useEffect(() => { if (!aviso) return undefined; const t = setTimeout(() => setAviso(''), 4000); return () => clearTimeout(t); }, [aviso]);
+
+  const sincronizar = async () => {
+    setSincronizando(true); setError('');
+    const { data, error: e } = await supabase.functions.invoke('siigo', { body: { accion: 'sincronizar' } });
+    setSincronizando(false);
+    if (e || data?.error) { setError(data?.error || e.message); return; }
+    setAviso(`Listo: ${data.facturas} facturas y ${data.clientes} clientes al día.`);
+    cargar();
+  };
+
+  const porFactura = useMemo(() => {
+    const m = new Map();
+    vinculos.forEach((v) => m.set(v.factura_id, v.cotizacion_id));
+    return m;
+  }, [vinculos]);
+  const facturasDeCot = useMemo(() => {
+    const m = new Map();
+    (facts || []).forEach((f) => {
+      const cid = porFactura.get(f.id);
+      if (cid) m.set(cid, [...(m.get(cid) || []), f]);
+    });
+    return m;
+  }, [facts, porFactura]);
+
+  const lista = useMemo(() => {
+    const por = []; const hechas = [];
+    (cots || []).forEach((c) => {
+      const fs = facturasDeCot.get(c.id) || [];
+      if (fs.length) hechas.push({ c, fs });
+      else if (!c.sin_factura) por.push(c);
+    });
+    return { por, hechas };
+  }, [cots, facturasDeCot]);
+
+  const sinCot = useMemo(() => (facts || []).filter((f) => !porFactura.has(f.id)), [facts, porFactura]);
+  const cartera = useMemo(() => (facts || []).filter((f) => f.saldo > 0).sort((a, b) => String(a.vence || '9').localeCompare(String(b.vence || '9'))), [facts]);
+  const hoy = hoyBogota();
+  const vencida = cartera.filter((f) => f.vence && f.vence < hoy);
+  const suma = (arr, fn) => arr.reduce((s, x) => s + (Number(fn(x)) || 0), 0);
+  const ultima = (facts || []).reduce((m, f) => (f.sincronizada_at > m ? f.sincronizada_at : m), '');
+
+  const vincular = async (cot, factura) => {
+    const { error: e } = await supabase.from('cotizacion_facturas').insert({ cotizacion_id: cot.id, factura_id: factura.id });
+    if (e) { setError(e.message); return; }
+    if (cot.cliente_id && !cot.clientes?.siigo_identificacion && factura.cliente_ident) {
+      await supabase.from('clientes').update({ siigo_identificacion: factura.cliente_ident }).eq('id', cot.cliente_id);
+    }
+    setAbierta(null); setAviso(`${cot.consecutivo} vinculada con ${factura.nombre}.`); cargar();
+  };
+  const desvincular = async (cot, factura) => {
+    if (!window.confirm(`¿Quitar el vínculo entre ${cot.consecutivo} y ${factura.nombre}? La factura sigue en Siigo.`)) return;
+    const { error: e } = await supabase.from('cotizacion_facturas').delete().eq('cotizacion_id', cot.id).eq('factura_id', factura.id);
+    if (e) setError(e.message); else cargar();
+  };
+  const sinFactura = async (cot) => {
+    const motivo = window.prompt(`¿Por qué la ${cot.consecutivo} no necesita factura? (queda anotado)`, '');
+    if (motivo === null) return;
+    if (!motivo.trim()) { setError('Escribe el motivo para dejarlo registrado.'); return; }
+    const { error: e } = await supabase.from('cotizaciones').update({ sin_factura: true, sin_factura_motivo: motivo.trim() }).eq('id', cot.id);
+    if (e) setError(e.message); else { setAviso(`${cot.consecutivo} marcada sin factura.`); cargar(); }
+  };
+  const reactivar = async (cot) => {
+    const { error: e } = await supabase.from('cotizaciones').update({ sin_factura: false, sin_factura_motivo: '' }).eq('id', cot.id);
+    if (e) setError(e.message); else cargar();
+  };
+
+  const cargando = cots === null || facts === null;
+  const exentas = (cots || []).filter((c) => c.sin_factura && !(facturasDeCot.get(c.id) || []).length);
+
+  return (
+    <>
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">Que nada de lo aceptado se quede sin facturar</span>
+          <h1>Facturación</h1>
+          <p>Cruza las cotizaciones aceptadas con las facturas de Siigo. Lo que aparece en “Por facturar” está aceptado y todavía no tiene factura vinculada. El Hub solo lee Siigo: la factura legal se sigue haciendo allá.</p>
+        </div>
+        <div className="actions-inline">
+          <button type="button" className="btn btn-dark" disabled={sincronizando} onClick={sincronizar}>{sincronizando ? 'Sincronizando…' : 'Sincronizar con Siigo'}</button>
+        </div>
+      </header>
+      {ultima && <small className="muted">Datos de Siigo al {new Date(ultima).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}</small>}
+
+      {error && <div className="alert" role="alert">{error}</div>}
+
+      <div className="resumen">
+        <div className="card"><small>Aceptadas por facturar</small><b>{lista.por.length}</b><small>{cop(suma(lista.por, (c) => c.total))} con IVA</small></div>
+        <div className="card"><small>Cartera por cobrar</small><b>{cop(suma(cartera, (f) => f.saldo))}</b><small>{cartera.length} facturas</small></div>
+        <div className="card"><small>Cartera vencida</small><b>{cop(suma(vencida, (f) => f.saldo))}</b><small>{vencida.length} facturas</small></div>
+        <div className="card"><small>Facturas sin cotización</small><b>{sinCot.length}</b><small>Revisa que no falte la cotización</small></div>
+      </div>
+
+      <div role="tablist" aria-label="Sección" className="seg">
+        {TABS.map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+            {label}<span className="count">{id === 'por' ? lista.por.length : id === 'facturadas' ? lista.hechas.length : id === 'sin' ? sinCot.length : cartera.length}</span>
+          </button>
+        ))}
+      </div>
+
+      {cargando && <div className="empty">Cargando…</div>}
+
+      {!cargando && !facts.length && (
+        <div className="empty">Todavía no hay facturas de Siigo en el Hub. Pulsa “Sincronizar con Siigo”.</div>
+      )}
+
+      {!cargando && tab === 'por' && (
+        lista.por.length === 0 ? <div className="empty">Todo lo aceptado ya tiene factura. 🎉</div> : (
+          <div className="stack">
+            {lista.por.map((c) => (
+              <div key={c.id} className="card" style={{ padding: 16 }}>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 220 }}>
+                    <Link to={`/cotizaciones/${c.id}`}><b>{c.consecutivo}</b></Link> · {c.titulo || 'Sin título'}
+                    <div className="muted" style={{ fontSize: 13 }}>{c.clientes?.nombre || 'Sin cliente'} · aceptada hace {dias(c.respondida_at || c.fecha)} días</div>
+                  </div>
+                  <b>{cop(c.total)}</b>
+                  <button type="button" className="btn btn-light" onClick={() => setAbierta(abierta === c.id ? null : c.id)}>Vincular factura</button>
+                  <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => sinFactura(c)}>No requiere factura</button>
+                </div>
+                {abierta === c.id && <Selector cot={c} facturas={facts.filter((f) => !porFactura.has(f.id))} onElegir={(f) => vincular(c, f)} />}
+              </div>
+            ))}
+            {exentas.length > 0 && (
+              <details style={{ marginTop: 8 }}>
+                <summary className="muted">Marcadas “sin factura” ({exentas.length})</summary>
+                {exentas.map((c) => (
+                  <div key={c.id} style={{ padding: '8px 0', fontSize: 14 }}>
+                    <b>{c.consecutivo}</b> · {c.titulo} — <span className="muted">{c.sin_factura_motivo}</span>{' '}
+                    <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => reactivar(c)}>Volver a “por facturar”</button>
+                  </div>
+                ))}
+              </details>
+            )}
+          </div>
+        )
+      )}
+
+      {!cargando && tab === 'facturadas' && (
+        lista.hechas.length === 0 ? <div className="empty">Aún no has vinculado cotizaciones con facturas.</div> : (
+          <div className="stack">
+            {lista.hechas.map(({ c, fs }) => {
+              const facturado = suma(fs, (f) => f.total);
+              const falta = Number(c.total) - facturado;
+              return (
+                <div key={c.id} className="card" style={{ padding: 16 }}>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <Link to={`/cotizaciones/${c.id}`}><b>{c.consecutivo}</b></Link> · {c.titulo || 'Sin título'}
+                      <div className="muted" style={{ fontSize: 13 }}>{c.clientes?.nombre || 'Sin cliente'}</div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div>Cotizado {cop(c.total)}</div>
+                      <div className="muted" style={{ fontSize: 13 }}>Facturado {cop(facturado)}</div>
+                    </div>
+                  </div>
+                  {falta > 1000 && <div className="alert" style={{ marginTop: 10 }}>Se facturó menos de lo cotizado: faltan {cop(falta)} (con IVA). ¿Se quedó algo sin facturar?</div>}
+                  {falta < -1000 && <div className="muted" style={{ marginTop: 8, fontSize: 13 }}>Se facturó {cop(-falta)} más de lo cotizado (por ejemplo, un adicional).</div>}
+                  <ul style={{ margin: '10px 0 0', paddingLeft: 18, fontSize: 14 }}>
+                    {fs.map((f) => (
+                      <li key={f.id}>
+                        {f.nombre} · {fechaCorta(f.fecha)} · {cop(f.total)} · {f.saldo > 0 ? `debe ${cop(f.saldo)}` : 'pagada'}{' '}
+                        <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => desvincular(c, f)}>quitar vínculo</button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        )
+      )}
+
+      {!cargando && tab === 'sin' && (
+        <TablaFacturas filas={sinCot} vacio="Todas las facturas tienen cotización vinculada." nota="Facturas de Siigo que no están vinculadas a ninguna cotización. Algunas serán de antes del Hub; si no, revisa si falta la cotización." />
+      )}
+      {!cargando && tab === 'cartera' && (
+        <TablaFacturas filas={cartera} vacio="No hay cartera pendiente." mostrarVence hoy={hoy} />
+      )}
+
+      {aviso && <div className="toast" role="status">{aviso}</div>}
+    </>
+  );
+}
+
+function Selector({ cot, facturas, onElegir }) {
+  const [q, setQ] = useState('');
+  const ident = cot.clientes?.siigo_identificacion;
+  const orden = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return facturas
+      .map((f) => {
+        let s = 0;
+        if (Math.abs(f.total - Number(cot.total)) <= 1) s += 3;
+        if (ident && f.cliente_ident === ident) s += 2;
+        if (f.fecha && f.fecha >= cot.fecha) s += 1;
+        return { f, s };
+      })
+      .filter(({ f }) => !t || `${f.nombre} ${f.cliente_nombre} ${f.total}`.toLowerCase().includes(t))
+      .sort((a, b) => b.s - a.s || String(b.f.fecha).localeCompare(String(a.f.fecha)))
+      .slice(0, 8);
+  }, [facturas, q, cot, ident]);
+  return (
+    <div style={{ marginTop: 12, borderTop: '1px solid var(--line-2)', paddingTop: 12 }}>
+      <input placeholder="Buscar por cliente, número de factura o valor…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%', marginBottom: 8 }} />
+      {orden.length === 0 && <div className="muted">No encontré facturas sin vincular.</div>}
+      {orden.map(({ f, s }) => (
+        <div key={f.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '6px 0', fontSize: 14, flexWrap: 'wrap' }}>
+          <span style={{ flex: 1, minWidth: 200 }}>
+            <b>{f.nombre}</b> · {f.cliente_nombre || f.cliente_ident} · {fechaCorta(f.fecha)}
+            {s >= 3 && <span className="chip est-aceptada" style={{ marginLeft: 8 }}>Mismo valor</span>}
+          </span>
+          <b>{cop(f.total)}</b>
+          <button type="button" className="btn btn-dark" onClick={() => onElegir(f)}>Vincular</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TablaFacturas({ filas, vacio, nota, mostrarVence, hoy }) {
+  if (!filas.length) return <div className="empty">{vacio}</div>;
+  return (
+    <>
+      {nota && <p className="muted">{nota}</p>}
+      <div className="card" style={{ overflowX: 'auto' }}>
+        <table className="tabla">
+          <thead><tr><th>Factura</th><th>Cliente</th><th>Fecha</th>{mostrarVence && <th>Vence</th>}<th style={{ textAlign: 'right' }}>Total</th><th style={{ textAlign: 'right' }}>Saldo</th></tr></thead>
+          <tbody>
+            {filas.slice(0, 300).map((f) => (
+              <tr key={f.id}>
+                <td>{f.url_publica ? <a href={f.url_publica} target="_blank" rel="noreferrer">{f.nombre}</a> : f.nombre}</td>
+                <td>{f.cliente_nombre || f.cliente_ident}</td>
+                <td>{fechaCorta(f.fecha)}</td>
+                {mostrarVence && <td style={{ color: f.vence && f.vence < hoy ? '#b42318' : undefined }}>{fechaCorta(f.vence)}</td>}
+                <td style={{ textAlign: 'right' }}>{cop(f.total)}</td>
+                <td style={{ textAlign: 'right' }}>{f.saldo > 0 ? cop(f.saldo) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}

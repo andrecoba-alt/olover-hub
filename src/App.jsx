@@ -6,6 +6,7 @@ import Inicio from './pages/Inicio.jsx';
 import Solicitudes from './pages/Solicitudes.jsx';
 import Proximamente from './pages/Proximamente.jsx';
 import Cronograma from './pages/Cronograma.jsx';
+import Facturacion from './pages/Facturacion.jsx';
 import Cotizaciones, { CotizacionEditor, Tarifas } from './pages/Cotizaciones.jsx';
 import { supabase } from './lib/supabase.js';
 
@@ -17,6 +18,7 @@ function SoloAdmin({ children }) {
 function Shell() {
   const { perfil } = useAuth();
   const [porRevisar, setPorRevisar] = useState(0);
+  const [porFacturar, setPorFacturar] = useState(0);
 
   useEffect(() => {
     if (!perfil.esAdmin) return undefined;
@@ -29,9 +31,21 @@ function Shell() {
     return () => { supabase.removeChannel(canal); };
   }, [perfil.esAdmin]);
 
+  useEffect(() => {
+    if (!perfil.esAdmin) return undefined;
+    const contar = () => supabase.from('cotizaciones').select('id, sin_factura, cotizacion_facturas(factura_id)').eq('estado', 'aceptada').limit(1000)
+      .then(({ data }) => setPorFacturar((data || []).filter((c) => !c.sin_factura && !(c.cotizacion_facturas || []).length).length));
+    contar();
+    const canal = supabase.channel('hub-facturar-contador')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cotizaciones' }, contar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cotizacion_facturas' }, contar)
+      .subscribe();
+    return () => { supabase.removeChannel(canal); };
+  }, [perfil.esAdmin]);
+
   return (
     <div className="shell">
-      <aside className="side"><Sidebar badges={{ solicitudes: porRevisar }} /></aside>
+      <aside className="side"><Sidebar badges={{ solicitudes: porRevisar, facturacion: porFacturar }} /></aside>
       <main className="main">
         <Routes>
           <Route path="/" element={<Inicio porRevisar={porRevisar} />} />
@@ -41,7 +55,7 @@ function Shell() {
           <Route path="/cotizaciones" element={<SoloAdmin><Cotizaciones /></SoloAdmin>} />
           <Route path="/cotizaciones/tarifas" element={<SoloAdmin><Tarifas /></SoloAdmin>} />
           <Route path="/cotizaciones/:id" element={<SoloAdmin><CotizacionEditor /></SoloAdmin>} />
-          <Route path="/facturacion" element={<SoloAdmin><Proximamente titulo="Facturación" /></SoloAdmin>} />
+          <Route path="/facturacion" element={<SoloAdmin><Facturacion /></SoloAdmin>} />
           <Route path="/productividad" element={<SoloAdmin><Proximamente titulo="Productividad" /></SoloAdmin>} />
           <Route path="/recursos" element={<Proximamente titulo="Recursos" />} />
           <Route path="*" element={<Navigate to="/" replace />} />

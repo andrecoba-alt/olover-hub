@@ -1,5 +1,5 @@
 // OLOVER Hub · Conexión SOLO LECTURA con Siigo Nube.
-// Acciones: "probar" (verifica credenciales y muestra la forma de los datos, sin valores).
+// Acciones: "probar" (verifica credenciales) y "sincronizar" (copia facturas y clientes de Siigo al Hub; no cambia nada en Siigo).
 // Solo administración (se revisa con la sesión de quien llama). Secretos: SIIGO_USERNAME, SIIGO_ACCESS_KEY.
 // Subir con: supabase functions deploy siigo --no-verify-jwt
 
@@ -81,6 +81,57 @@ Deno.serve(async (req) => {
         clientes: { status: c.status, total: c.json?.pagination?.total_results ?? null },
         error_facturas: f.status >= 400 ? f.json : undefined,
       });
+    }
+    if (b.accion === "sincronizar") {
+      const token = await tokenSiigo();
+      const todo = async (ruta: string) => {
+        const filas: any[] = [];
+        for (let pagina = 1; pagina <= 60; pagina++) {
+          const r = await siigo(token, `${ruta}?page=${pagina}&page_size=100`);
+          if (r.status >= 400) throw new Error(`Siigo respondió ${r.status} en ${ruta}`);
+          const res = r.json?.results ?? [];
+          filas.push(...res);
+          if (res.length < 100) break;
+        }
+        return filas;
+      };
+      const clientes = await todo("/v1/customers");
+      const mapaClientes = new Map<string, string>();
+      const filasClientes = clientes.map((c) => {
+        const nombre = String(c.commercial_name || (Array.isArray(c.name) ? c.name.join(" ") : c.name) || "").trim();
+        const ident = String(c.identification ?? "").trim();
+        mapaClientes.set(ident, nombre);
+        return { identificacion: ident, nombre };
+      }).filter((c) => c.identificacion);
+      const facturas = await todo("/v1/invoices");
+      const dia = (v: unknown) => (typeof v === "string" && v.length >= 10 ? v.slice(0, 10) : null);
+      const filasFacturas = facturas.map((f) => {
+        const ident = String(f.customer?.identification ?? "").trim();
+        const vencimientos = (f.payments ?? []).map((x: any) => dia(x.due_date)).filter(Boolean).sort();
+        return {
+          id: String(f.id),
+          nombre: String(f.name ?? ""),
+          fecha: dia(f.date),
+          cliente_ident: ident,
+          cliente_nombre: mapaClientes.get(ident) ?? "",
+          total: Math.round(Number(f.total) || 0),
+          saldo: Math.round(Number(f.balance) || 0),
+          vence: vencimientos.length ? vencimientos[vencimientos.length - 1] : null,
+          estado_dian: String(f.stamp?.status ?? ""),
+          observaciones: String(f.observations ?? "").slice(0, 2000),
+          url_publica: String(f.public_url ?? ""),
+          sincronizada_at: new Date().toISOString(),
+        };
+      });
+      for (let i = 0; i < filasClientes.length; i += 200) {
+        const { error } = await db.from("siigo_clientes").upsert(filasClientes.slice(i, i + 200));
+        if (error) throw new Error(error.message);
+      }
+      for (let i = 0; i < filasFacturas.length; i += 200) {
+        const { error } = await db.from("siigo_facturas").upsert(filasFacturas.slice(i, i + 200));
+        if (error) throw new Error(error.message);
+      }
+      return responder({ ok: true, facturas: filasFacturas.length, clientes: filasClientes.length });
     }
     return responder({ error: "Acción desconocida" }, 400);
   } catch (e) {
