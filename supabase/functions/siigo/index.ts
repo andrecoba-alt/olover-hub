@@ -97,15 +97,19 @@ Deno.serve(async (req) => {
       };
       const clientes = await todo("/v1/customers");
       const mapaClientes = new Map<string, string>();
-      const filasClientes = clientes.map((c) => {
+      const unicos = new Map<string, { identificacion: string; nombre: string }>();
+      clientes.forEach((c) => {
         const nombre = String(c.commercial_name || (Array.isArray(c.name) ? c.name.join(" ") : c.name) || "").trim();
         const ident = String(c.identification ?? "").trim();
-        mapaClientes.set(ident, nombre);
-        return { identificacion: ident, nombre };
-      }).filter((c) => c.identificacion);
+        if (!ident) return;
+        if (!mapaClientes.get(ident)) mapaClientes.set(ident, nombre);
+        if (!unicos.has(ident)) unicos.set(ident, { identificacion: ident, nombre });
+      });
+      const filasClientes = [...unicos.values()];
       const facturas = await todo("/v1/invoices");
       const dia = (v: unknown) => (typeof v === "string" && v.length >= 10 ? v.slice(0, 10) : null);
-      const filasFacturas = facturas.map((f) => {
+      const vistas = new Set<string>();
+      const filasFacturas = facturas.filter((f) => !vistas.has(String(f.id)) && vistas.add(String(f.id))).map((f) => {
         const ident = String(f.customer?.identification ?? "").trim();
         const vencimientos = (f.payments ?? []).map((x: any) => dia(x.due_date)).filter(Boolean).sort();
         return {
