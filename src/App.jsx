@@ -6,6 +6,7 @@ import Inicio from './pages/Inicio.jsx';
 import Solicitudes from './pages/Solicitudes.jsx';
 import Proximamente from './pages/Proximamente.jsx';
 import Cronograma from './pages/Cronograma.jsx';
+import Cotizaciones, { CotizacionEditor, Tarifas } from './pages/Cotizaciones.jsx';
 import { supabase } from './lib/supabase.js';
 
 function SoloAdmin({ children }) {
@@ -37,7 +38,9 @@ function Shell() {
           <Route path="/solicitudes" element={<SoloAdmin><Solicitudes /></SoloAdmin>} />
           <Route path="/cronograma" element={<Cronograma />} />
           <Route path="/fees" element={<SoloAdmin><Proximamente titulo="Fees y alcance" /></SoloAdmin>} />
-          <Route path="/cotizaciones" element={<SoloAdmin><Proximamente titulo="Cotizaciones" /></SoloAdmin>} />
+          <Route path="/cotizaciones" element={<SoloAdmin><Cotizaciones /></SoloAdmin>} />
+          <Route path="/cotizaciones/tarifas" element={<SoloAdmin><Tarifas /></SoloAdmin>} />
+          <Route path="/cotizaciones/:id" element={<SoloAdmin><CotizacionEditor /></SoloAdmin>} />
           <Route path="/facturacion" element={<SoloAdmin><Proximamente titulo="Facturación" /></SoloAdmin>} />
           <Route path="/productividad" element={<SoloAdmin><Proximamente titulo="Productividad" /></SoloAdmin>} />
           <Route path="/recursos" element={<Proximamente titulo="Recursos" />} />

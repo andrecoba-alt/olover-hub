@@ -1,0 +1,220 @@
+import { jsPDF } from 'jspdf';
+import { miles, cop, fechaLarga, totales } from './moneda.js';
+
+// Colores de OLOVER
+const NAVY = [32, 42, 66]; // #202a42, el azul del logo
+const LIME = [186, 219, 28];
+const GRIS = [95, 95, 102];
+const LINEA = [226, 226, 230];
+const SUAVE = [245, 245, 247];
+const AZUL = [21, 101, 192];
+
+const W = 210;
+const H = 297;
+const M = 18;            // margen
+const DER = W - M;       // borde derecho del contenido
+const PIE = 282;         // línea del pie de página
+
+const cantidad = (n) => (Number.isInteger(Number(n)) ? String(Number(n)) : String(Number(n)).replace('.', ','));
+
+export const cargarMarca = () => cargarLogo('/marca-olo.png');
+
+export async function cargarLogo(url = '/logo-olover.png') {
+  const r = await fetch(url);
+  const blob = await r.blob();
+  return new Promise((ok, fallo) => {
+    const fr = new FileReader();
+    fr.onload = () => ok(fr.result);
+    fr.onerror = fallo;
+    fr.readAsDataURL(blob);
+  });
+}
+
+export const nombreArchivoPdf = (cot) =>
+  `${cot.consecutivo}${cot.titulo ? ' ' + cot.titulo : ''}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 80) + '.pdf';
+
+/**
+ * Arma el PDF de la cotización.
+ * cot: { consecutivo, fecha, titulo, atencion, prioridad_urgente, recargo, iva, notas }
+ * items: [{ concepto, precio, cantidad, notas, link }]
+ * ajustes: datos de OLOVER (empresa_*, condiciones, validez_dias)
+ */
+export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo, marca }) {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  doc.setProperties({ title: `Cotización ${cot.consecutivo}`, author: ajustes.empresa_nombre || 'OLOVER Studio' });
+
+  const fijar = (color) => doc.setTextColor(color[0], color[1], color[2]);
+  const rell = (color) => doc.setFillColor(color[0], color[1], color[2]);
+  const trazo = (color) => doc.setDrawColor(color[0], color[1], color[2]);
+  const texto = (t, x, y, o = {}) => doc.text(Array.isArray(t) ? t : String(t), x, y, o);
+  const etiqueta = (t, x, y, o = {}) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); fijar(GRIS); doc.setCharSpace(0.4); texto(String(t).toUpperCase(), x, y, o); doc.setCharSpace(0); };
+
+  // ---------- Encabezado ----------
+  if (logo) {
+    const pr = doc.getImageProperties(logo);
+    const lw = 44;
+    const lh = lw * pr.height / pr.width;
+    // La parte visible del logo termina al ~95,5 % de la imagen: se alinea con la línea base del consecutivo (28,5 mm).
+    doc.addImage(logo, 'PNG', M, 28.5 + 0.4 - lh * 0.955, lw, lh);
+  }
+  else { doc.setFont('helvetica', 'bold'); doc.setFontSize(18); fijar(NAVY); texto('OLOVER', M, 26); }
+
+  etiqueta('Cotización', DER, 19, { align: 'right' });
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(21); fijar(NAVY); texto(cot.consecutivo, DER, 28.5, { align: 'right' });
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); fijar(GRIS);
+  texto(`${fechaLarga(cot.fecha)}  ·  Válida por ${ajustes.validez_dias} días`, DER, 34, { align: 'right' });
+
+  trazo(LINEA); doc.setLineWidth(0.25); doc.line(M, 40, DER, 40);
+  rell(LIME); doc.rect(M, 39.4, 22, 1.3, 'F');
+
+  // ---------- Para / Proyecto / De ----------
+  const colW = 54;
+  const xs = [M, M + colW + 6, M + (colW + 6) * 2];
+  let yInfo = 49;
+  etiqueta('Para', xs[0], yInfo);
+  etiqueta('Proyecto', xs[1], yInfo);
+  etiqueta('De', xs[2], yInfo);
+
+  let y0 = yInfo + 6;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); fijar(NAVY);
+  const lPara = doc.splitTextToSize(clienteNombre || 'Cliente', colW);
+  texto(lPara, xs[0], y0);
+  let hPara = lPara.length * 4.8;
+  if (cot.atencion) { doc.setFont('helvetica', 'normal'); doc.setFontSize(9); fijar(GRIS); texto(`Atención: ${cot.atencion}`, xs[0], y0 + hPara); hPara += 4.5; }
+
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); fijar(NAVY);
+  const lProy = doc.splitTextToSize(cot.titulo || 'Servicios creativos', colW);
+  texto(lProy, xs[1], y0);
+  const hProy = lProy.length * 4.8;
+
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); fijar(NAVY);
+  texto(ajustes.empresa_nombre || 'OLOVER Studio', xs[2], y0);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); fijar(GRIS);
+  const datos = [ajustes.empresa_nit && `NIT ${ajustes.empresa_nit}`, ajustes.empresa_ciudad, ajustes.empresa_correo, ajustes.empresa_telefono && `Tel. ${ajustes.empresa_telefono}`, ajustes.empresa_web].filter(Boolean);
+  datos.forEach((d, i) => texto(doc.splitTextToSize(d, colW)[0], xs[2], y0 + 5 + i * 4.2));
+  const hDe = 5 + datos.length * 4.2;
+
+  let y = y0 + Math.max(hPara, hProy, hDe) + 9;
+
+  // ---------- Tabla de ítems ----------
+  const X = { desc: M + 3, cant: 124, unit: 154, total: DER - 3 };
+  const cabeceraTabla = () => {
+    rell(SUAVE); doc.roundedRect(M, y, DER - M, 8, 1.5, 1.5, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); fijar(GRIS); doc.setCharSpace(0.4);
+    texto('DESCRIPCIÓN', X.desc, y + 5.2);
+    texto('CANT.', X.cant, y + 5.2, { align: 'right' });
+    texto('VALOR UNITARIO', X.unit, y + 5.2, { align: 'right' });
+    texto('TOTAL', X.total, y + 5.2, { align: 'right' });
+    doc.setCharSpace(0);
+    y += 8;
+  };
+  cabeceraTabla();
+
+  const filas = items.filter((i) => String(i.concepto || '').trim());
+  filas.forEach((it) => {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
+    const lConcepto = doc.splitTextToSize(it.concepto.trim(), 92);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+    const lNotas = it.notas ? doc.splitTextToSize(it.notas.trim(), 92) : [];
+    const lLink = it.link ? doc.splitTextToSize(it.link.trim(), 92) : [];
+    const alto = 4 + lConcepto.length * 4.4 + lNotas.length * 3.6 + lLink.length * 3.6 + 3.5;
+
+    if (y + alto > PIE - 8) { doc.addPage(); y = 20; cabeceraTabla(); }
+
+    let yy = y + 6.3;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); fijar(NAVY);
+    texto(lConcepto, X.desc, yy);
+    yy += lConcepto.length * 4.4 - 0.6;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); fijar(GRIS);
+    if (lNotas.length) { texto(lNotas, X.desc, yy); yy += lNotas.length * 3.6; }
+    if (lLink.length) {
+      fijar(AZUL);
+      lLink.forEach((l, i) => doc.textWithLink(l, X.desc, yy + i * 3.6, { url: it.link.trim() }));
+    }
+
+    const unit = Number(it.precio) || 0;
+    const cant = Number(it.cantidad) || 0;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); fijar(NAVY);
+    texto(cantidad(cant), X.cant, y + 6.3, { align: 'right' });
+    texto(cop(unit), X.unit, y + 6.3, { align: 'right' });
+    doc.setFont('helvetica', 'bold');
+    texto(cop(unit * cant), X.total, y + 6.3, { align: 'right' });
+
+    y += alto;
+    trazo(LINEA); doc.setLineWidth(0.2); doc.line(M, y, DER, y);
+  });
+
+  // ---------- Totales ----------
+  const recargo = cot.prioridad_urgente ? Number(cot.recargo) || 0 : 0;
+  const t = totales(filas, recargo, Number(cot.iva));
+  if (y + 66 > PIE - 4) { doc.addPage(); y = 20; }
+  y += 7;
+  const yTotales = y;
+  const xL = 118;
+  const fila = (rotulo, valor) => {
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); fijar(GRIS); texto(rotulo, xL, y);
+    fijar(NAVY); texto(valor, DER - 3, y, { align: 'right' });
+    y += 6.2;
+  };
+  if (recargo > 0) {
+    fila('Suma de ítems', cop(t.base));
+    fila(`Recargo por prioridad (${Math.round(recargo * 100)} %)`, cop(t.recargoValor));
+  }
+  fila('Subtotal', cop(t.subtotal));
+  fila(`IVA (${Math.round(Number(cot.iva) * 100)} %)`, cop(t.ivaValor));
+  y += 14; // más aire debajo del IVA
+  const altoCaja = 11;
+  const yCaja = y - 4;
+  rell(NAVY); doc.roundedRect(xL - 4, yCaja, DER - xL + 4, altoCaja, 2.2, 2.2, 'F');
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); fijar([255, 255, 255]); doc.setCharSpace(0.4);
+  texto('TOTAL', xL, yCaja + 6.6);
+  fijar(LIME); texto('COP', xL + 13, yCaja + 6.6);
+  doc.setCharSpace(0);
+  doc.setFontSize(14); fijar([255, 255, 255]);
+  texto(cop(t.total), DER - 3, yCaja + 7.3, { align: 'right' });
+  const finTotales = yCaja + altoCaja;
+
+  // Marca de agua OLO (azul muy claro) a la izquierda de los totales, apoyada en la base de la caja del total
+  if (marca) {
+    const mw = 86.4;
+    const mh = mw * doc.getImageProperties(marca).height / doc.getImageProperties(marca).width;
+    doc.addImage(marca, 'PNG', M - 1, Math.max(yTotales - 4, finTotales - 1.3 - mh), mw, mh);
+  }
+  y = finTotales + 12;
+
+  // ---------- Notas y condiciones ----------
+  const bloque = (titulo, cuerpo, alPie = false) => {
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+    const l = doc.splitTextToSize(cuerpo, DER - M);
+    const alto = 8 + l.length * 4;
+    if (alPie) y = Math.max(y, PIE - 9 - alto); // pegado al pie de página si hay espacio
+    if (y + alto > PIE - 4) { doc.addPage(); y = alPie ? PIE - 9 - alto : 20; }
+    etiqueta(titulo, M, y);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); fijar(GRIS);
+    texto(l, M, y + 5);
+    y += alto;
+  };
+  if (cot.notas && cot.notas.trim()) bloque('Notas', cot.notas.trim());
+  const condiciones = [ajustes.condiciones, `Esta cotización tiene una validez de ${ajustes.validez_dias} días calendario desde su fecha de emisión.`].filter(Boolean).join(' ');
+  bloque('Condiciones', condiciones, true);
+
+  // ---------- Pie de página ----------
+  const paginas = doc.getNumberOfPages();
+  for (let p = 1; p <= paginas; p += 1) {
+    doc.setPage(p);
+    trazo(LINEA); doc.setLineWidth(0.25); doc.line(M, PIE, DER, PIE);
+    const nombreEmpresa = ajustes.empresa_nombre || 'OLOVER Studio';
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8); fijar(NAVY);
+    texto(nombreEmpresa, M, PIE + 5.5);
+    const xFin = M + doc.getTextWidth(nombreEmpresa);
+    rell(LIME); doc.circle(xFin + 3, PIE + 4.7, 0.75, 'F');
+    doc.setFont('helvetica', 'normal'); fijar(GRIS);
+    texto('Ideas en movimiento', xFin + 5.5, PIE + 5.5);
+    texto(`${cot.consecutivo}  ·  Página ${p} de ${paginas}`, DER, PIE + 5.5, { align: 'right' });
+  }
+  return doc;
+}
+
+export const pdfBase64 = (doc) => doc.output('datauristring').split(',')[1];
+export const pdfBlobUrl = (doc) => URL.createObjectURL(doc.output('blob'));
+export { miles };

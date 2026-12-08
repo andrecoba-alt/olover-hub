@@ -391,3 +391,57 @@ button { cursor: pointer; }
 .ini-cumples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
 .ini-cumples label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 .ini-cumples input { height: 34px; border: 1px solid var(--line-2); border-radius: 10px; padding: 0 8px; font-size: 13px; }
+
+/* ===== Cotizaciones y Facturación ===== */
+.actions-inline { display: flex; gap: 10px; flex-wrap: wrap; }
+.tabla-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; margin: 14px 0; }
+.tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tabla th { text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); padding: 12px 14px; background: var(--soft); }
+.tabla td { padding: 10px 14px; border-top: 1px solid var(--line); vertical-align: middle; }
+.tabla .num { text-align: right; white-space: nowrap; }
+.tabla.items input { min-height: 38px; width: 100%; min-width: 90px; border: 1px solid #D9D9DE; border-radius: 9px; padding: 0 10px; font-size: 14px; background: #FFFFFF; }
+.tabla.items td:first-child input { min-width: 240px; }
+.tabla.items input:disabled { background: var(--soft); color: var(--ink-2); border-color: transparent; }
+.tabla.items input[type='checkbox'] { min-width: 0; width: 18px; min-height: 18px; }
+.tabla tr.apagada td { opacity: 0.5; }
+.chip.est-borrador { background: #EEEEF1; color: #45454D; }
+.chip.est-enviada, .chip.est-facturada { background: #DFE9F8; color: #0D4A91; }
+.chip.est-aceptada, .chip.est-pagada { background: #EEF6C8; color: #3D4A06; }
+.chip.est-rechazada { background: #FCE3D9; color: #A2330C; }
+.chip.est-por_facturar { background: #FDEBDD; color: #8A3409; }
+.totales { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+.totales dl, .hoja-tot { margin: 0; min-width: 280px; }
+.totales dl div, .hoja-tot div { display: flex; justify-content: space-between; gap: 24px; padding: 6px 0; font-size: 14px; }
+.totales dt, .hoja-tot dt { color: var(--muted); }
+.totales dd, .hoja-tot dd { margin: 0; font-weight: 600; }
+.totales .gran, .hoja-tot .gran { border-top: 1px solid var(--line-2); margin-top: 4px; padding-top: 10px; font-size: 18px; }
+.totales .gran dt, .hoja-tot .gran dt { color: var(--ink); font-weight: 700; }
+.check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.row-agregar { display: grid; grid-template-columns: 1fr 220px auto; gap: 12px; align-items: end; }
+.resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 18px 0; }
+.resumen .card { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; }
+.resumen .card small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.resumen .card b { font-size: 24px; letter-spacing: -0.02em; }
+.fact-item { border: 1px solid var(--line); border-radius: 16px; margin: 10px 0; overflow: hidden; }
+.fact-head { width: 100%; display: flex; align-items: center; gap: 16px; padding: 16px 18px; border: 0; background: #FFFFFF; text-align: left; font-size: 14px; color: var(--ink); }
+.fact-head small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+.fact-head .num { text-align: right; }
+.fact-body { padding: 4px 18px 18px; display: flex; flex-direction: column; gap: 14px; border-top: 1px solid var(--line); background: var(--side); }
+.hoja { display: none; }
+@media print {
+  .side, .no-print, .toast { display: none !important; }
+  .shell { display: block; }
+  .main { padding: 0; }
+  .hoja { display: block; color: #000; font-size: 13px; }
+  .hoja-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
+  .hoja-top img { height: 40px; }
+  .hoja .tabla th { background: #F0F0F0; }
+  .hoja-tot { margin-left: auto; }
+}
+@media (max-width: 720px) { .row-agregar { grid-template-columns: 1fr; } }
+
+.cabecera-cot { grid-template-columns: 2fr 1fr 1fr; }
+@media (max-width: 720px) { .cabecera-cot { grid-template-columns: 1fr; } }
+.adjunto-pdf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--soft); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+.cabecera-cot { grid-template-columns: 2fr 1fr 1fr; }
+@media (max-width: 720px) { .cabecera-cot { grid-template-columns: 1fr; } }
