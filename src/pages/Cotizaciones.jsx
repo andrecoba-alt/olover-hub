@@ -218,6 +218,17 @@ export function CotizacionEditor() {
     } finally { setGuardando(false); }
   };
 
+  const eliminar = async () => {
+    const txt = cot.estado === 'aceptada'
+      ? `La ${cot.consecutivo} está ACEPTADA. ¿Seguro que quieres eliminarla? No se puede deshacer.`
+      : `¿Eliminar la ${cot.consecutivo}? No se puede deshacer.`;
+    if (!window.confirm(txt)) return;
+    setGuardando(true); setError('');
+    const { error: e } = await supabase.from('cotizaciones').delete().eq('id', id);
+    if (e) { setError(e.message); setGuardando(false); return; }
+    navigate('/cotizaciones', { replace: true });
+  };
+
   const pasarA = async (nuevoEstado, mensaje) => {
     let objetivo = id;
     if (sucio || nueva) { objetivo = await guardar(); if (!objetivo) return; }
@@ -389,6 +400,7 @@ export function CotizacionEditor() {
       <div className="actions no-print">
         {cot.estado === 'enviada' && <button type="button" className="btn btn-light" disabled={guardando} onClick={() => pasarA('borrador', 'Volvió a borrador.')}>Volver a borrador</button>}
         {cot.estado === 'rechazada' && <button type="button" className="btn btn-light" disabled={guardando} onClick={() => pasarA('borrador', 'Volvió a borrador.')}>Volver a borrador</button>}
+        {!nueva && <button type="button" className="btn btn-light" style={{ color: '#b42318' }} disabled={guardando} onClick={eliminar}>Eliminar</button>}
         <span className="grow" />
         {(editable || nueva) && <button type="button" className="btn btn-light" disabled={guardando || (!sucio && !nueva)} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>}
         {(editable || nueva) && <button type="button" className="btn btn-dark" disabled={guardando} onClick={abrirEnvio}><span style={{ color: 'var(--lime)' }}>→</span> Aprobar y enviar al cliente</button>}
