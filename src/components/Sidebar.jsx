@@ -15,7 +15,7 @@ const ICON = {
 export const MODULOS = [
   { grupo: 'Operación', items: [
     { id: 'inicio', label: 'Inicio', to: '/' },
-    { id: 'solicitudes', label: 'Solicitudes', to: '/solicitudes', admin: true },
+    { id: 'solicitudes', label: 'Solicitudes', to: '/solicitudes', solicitudes: true },
     { id: 'cronograma', label: 'Cronograma', to: '/cronograma' },
   ] },
   { grupo: 'Clientes', admin: true, items: [{ id: 'fees', label: 'Fees y alcance', to: '/fees' }] },
@@ -37,7 +37,7 @@ export default function Sidebar({ badges = {} }) {
   const { perfil, salir } = useAuth();
   // Administración ve todo; el resto del equipo, Inicio, Cronograma y Recursos.
   const grupos = MODULOS.filter((g) => !g.admin || perfil.esAdmin)
-    .map((g) => ({ ...g, items: g.items.filter((it) => !it.admin || perfil.esAdmin) }))
+    .map((g) => ({ ...g, items: g.items.filter((it) => (it.solicitudes ? perfil.verSolicitudes : !it.admin || perfil.esAdmin)) }))
     .filter((g) => g.items.length);
   return (
     <nav className="nav" aria-label="Módulos">
@@ -61,7 +61,7 @@ export default function Sidebar({ badges = {} }) {
       ))}
       <div className="nav-user">
         <span className="avatar">{perfil.foto ? <img src={perfil.foto} alt="" referrerPolicy="no-referrer" /> : (perfil.nombre || perfil.email)[0].toUpperCase()}</span>
-        <span className="who"><b>{perfil.nombre || perfil.email}</b><small>{perfil.esAdmin ? 'Administración' : 'Equipo'}</small></span>
+        <span className="who"><b>{perfil.nombre || perfil.email}</b><small>{perfil.esAdmin ? 'Administración' : perfil.esLider ? 'Líder' : 'Equipo'}</small></span>
         <button type="button" className="icon-btn" onClick={salir} aria-label="Cerrar sesión" title="Cerrar sesión">
           <Icono d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4" size={17} />
         </button>

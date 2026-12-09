@@ -107,6 +107,8 @@ export default function AuthGate({ children }) {
         ...p,
         foto: session.user.user_metadata?.avatar_url || '',
         esAdmin: p.rol === 'admin',
+        esLider: p.rol === 'lider',
+        verSolicitudes: p.rol === 'admin' || p.rol === 'lider',
       });
     });
   }, [session]);

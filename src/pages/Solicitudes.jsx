@@ -363,6 +363,7 @@ function Revisar({ s, cat, onListo }) {
 }
 
 function Procesada({ s, onListo }) {
+  const { perfil } = useAuth();
   const [trabajando, setTrabajando] = useState(false);
   const textos = {
     cronograma: s.asignar_a ? `Se creó la tarea y quedó agendada para ${s.asignar_a}.` : 'Se creó la tarea en Pendiente del cronograma.',
@@ -383,7 +384,9 @@ function Procesada({ s, onListo }) {
       <Correo s={s} />
       <div className="actions">
         {s.estado === 'descartada' && <button type="button" className="btn btn-light" onClick={devolver} disabled={trabajando}>Devolver a Por revisar</button>}
-        {s.estado === 'cotizacion' && <Link className="btn btn-dark" to={`/cotizaciones/nueva?solicitud=${s.id}`}>Crear cotización</Link>}
+        {s.estado === 'cotizacion' && (perfil.esAdmin
+          ? <Link className="btn btn-dark" to={`/cotizaciones/nueva?solicitud=${s.id}`}>Crear cotización</Link>
+          : <span className="muted">Administración crea la cotización.</span>)}
         {s.estado !== 'descartada' && <Link className="btn btn-light" to="/cronograma">Ver en el cronograma</Link>}
       </div>
     </article>

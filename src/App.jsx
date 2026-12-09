@@ -15,13 +15,18 @@ function SoloAdmin({ children }) {
   return perfil.esAdmin ? children : <Navigate to="/" replace />;
 }
 
+function SoloSolicitudes({ children }) {
+  const { perfil } = useAuth();
+  return perfil.verSolicitudes ? children : <Navigate to="/" replace />;
+}
+
 function Shell() {
   const { perfil } = useAuth();
   const [porRevisar, setPorRevisar] = useState(0);
   const [porFacturar, setPorFacturar] = useState(0);
 
   useEffect(() => {
-    if (!perfil.esAdmin) return undefined;
+    if (!perfil.verSolicitudes) return undefined;
     const contar = () => supabase.from('solicitudes').select('id', { count: 'exact', head: true })
       .eq('estado', 'revisar').then(({ count }) => setPorRevisar(count || 0));
     contar();
@@ -29,7 +34,7 @@ function Shell() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'solicitudes' }, contar)
       .subscribe();
     return () => { supabase.removeChannel(canal); };
-  }, [perfil.esAdmin]);
+  }, [perfil.verSolicitudes]);
 
   useEffect(() => {
     if (!perfil.esAdmin) return undefined;
@@ -49,7 +54,7 @@ function Shell() {
       <main className="main">
         <Routes>
           <Route path="/" element={<Inicio porRevisar={porRevisar} />} />
-          <Route path="/solicitudes" element={<SoloAdmin><Solicitudes /></SoloAdmin>} />
+          <Route path="/solicitudes" element={<SoloSolicitudes><Solicitudes /></SoloSolicitudes>} />
           <Route path="/cronograma" element={<Cronograma />} />
           <Route path="/fees" element={<SoloAdmin><Proximamente titulo="Fees y alcance" /></SoloAdmin>} />
           <Route path="/cotizaciones" element={<SoloAdmin><Cotizaciones /></SoloAdmin>} />
