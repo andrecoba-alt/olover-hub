@@ -309,7 +309,7 @@ function DatosFacturacion({ cot, clientesSiigo, frecuentes, contactos, onGuardad
   if (!d.fact_cliente_ident) faltan.push('cliente de Siigo');
   if (esSura && (!d.fact_contacto_nombre || !d.fact_contacto_email)) faltan.push('contacto (nombre y correo)');
   const cambiar = (k, v) => setD({ ...d, [k]: v });
-  const elegirContacto = (c) => setD({ ...d, fact_contacto_nombre: c.nombre, fact_contacto_email: c.email, fact_centro_costos: d.fact_centro_costos || c.centro_costos, fact_compania: d.fact_compania || c.compania });
+  const elegirContacto = (c) => setD({ ...d, fact_contacto_nombre: c.nombre, fact_contacto_email: c.email, fact_centro_costos: d.fact_centro_costos || c.centro_costos });
   const guardar = async () => {
     setGuardando(true);
     const { error: e } = await supabase.from('cotizaciones').update({ ...d, fact_contacto_email: d.fact_contacto_email.trim().toLowerCase() }).eq('id', cot.id);
@@ -340,7 +340,6 @@ function DatosFacturacion({ cot, clientesSiigo, frecuentes, contactos, onGuardad
           </label>
           <label className="field">Correo del contacto<input type="email" value={d.fact_contacto_email} onChange={(e) => cambiar('fact_contacto_email', e.target.value)} /></label>
           <label className="field">Centro de costos (si lo dan)<input value={d.fact_centro_costos} onChange={(e) => cambiar('fact_centro_costos', e.target.value)} /></label>
-          <label className="field">Compañía (opcional)<input value={d.fact_compania} onChange={(e) => cambiar('fact_compania', e.target.value)} placeholder="Ej.: Seguros Generales" /></label>
           <label className="field">Orden de compra (opcional)<input value={d.fact_orden_compra} onChange={(e) => cambiar('fact_orden_compra', e.target.value)} /></label>
           <label className="field">IVA de esta factura
             <select value={d.fact_sin_iva ? 'no' : 'si'} onChange={(e) => cambiar('fact_sin_iva', e.target.value === 'no')}>
