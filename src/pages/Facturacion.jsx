@@ -28,6 +28,7 @@ export default function Facturacion() {
   const [sincronizando, setSincronizando] = useState(false);
   const [abierta, setAbierta] = useState(null);
   const [metas, setMetas] = useState([]);
+  const [metasAnuales, setMetasAnuales] = useState([]);
 
   const cargar = useCallback(async () => {
     const [c, f, v, cs, ct] = await Promise.all([
@@ -43,6 +44,8 @@ export default function Facturacion() {
     if (e) { setError(e.message); return; }
     const m = await supabase.from('metas_mensuales').select('mes, costos').order('mes');
     if (!m.error) setMetas(m.data);
+    const ma = await supabase.from('metas_anuales').select('anio, costos');
+    if (!ma.error) setMetasAnuales(ma.data);
     setError(''); setCots(c.data); setFacts(f.data); setVinculos(v.data); setClientesSiigo(cs.data); setContactos(ct.data);
   }, []);
 
@@ -146,7 +149,7 @@ export default function Facturacion() {
         <div className="card"><small>Facturas sin cotización</small><b>{sinCot.length}</b><small>Revisa que no falte la cotización</small></div>
       </div>
 
-      {!cargando && <MetaMes facts={facts} metas={metas} onGuardado={(m) => { setAviso(m); cargar(); }} onError={setError} />}
+      {!cargando && <MetaMes facts={facts} metas={metas} metasAnuales={metasAnuales} onGuardado={(m) => { setAviso(m); cargar(); }} onError={setError} />}
 
       <div role="tablist" aria-label="Sección" className="seg">
         {TABS.map(([id, label]) => (
@@ -364,7 +367,7 @@ function DatosFacturacion({ cot, clientesSiigo, frecuentes, contactos, onGuardad
 const MESES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const dosD = (n) => String(n).padStart(2, '0');
 
-function MetaMes({ facts, metas, onGuardado, onError }) {
+function MetaMes({ facts, metas, metasAnuales, onGuardado, onError }) {
   const hoy = hoyBogota();
   const anioHoy = Number(hoy.slice(0, 4));
   const mesHoy = Number(hoy.slice(5, 7));
@@ -388,10 +391,11 @@ function MetaMes({ facts, metas, onGuardado, onError }) {
   const ventas = (facts || []).filter((f) => (esAnio ? String(f.fecha || '').slice(0, 4) === String(anio) : String(f.fecha || '').slice(0, 7) === claveMes(vista)));
   const vendido = ventas.reduce((a, f) => a + valor(f), 0);
 
-  // Meta del periodo y costos que ya "corrieron": en un mes es la meta del mes; en el año, la suma de los 12 meses
-  const mesesTranscurridos = anio < anioHoy ? 12 : anio === anioHoy ? mesHoy : 0;
-  const meta = esAnio ? Array.from({ length: 12 }, (_, k) => metaDe(claveMes(k + 1))).reduce((a, b) => a + b, 0) : metaDe(claveMes(vista));
-  const costosCorridos = esAnio ? Array.from({ length: mesesTranscurridos }, (_, k) => metaDe(claveMes(k + 1))).reduce((a, b) => a + b, 0) : meta;
+  // Meta del periodo: en un mes, la de ese mes; en el año, la meta anual si ya está definida y, si no, la suma de las metas mensuales
+  const sumaMeses = Array.from({ length: 12 }, (_, k) => metaDe(claveMes(k + 1))).reduce((a, b) => a + b, 0);
+  const anualDefinida = Number(metasAnuales.find((m) => Number(m.anio) === anio)?.costos) || 0;
+  const meta = esAnio ? (anualDefinida || sumaMeses) : metaDe(claveMes(vista));
+  const costosCorridos = meta;
   const pct = meta > 0 ? Math.round((vendido / meta) * 100) : 0;
   const utilidad = meta > 0 ? Math.max(0, vendido - costosCorridos) : 0;
   const pctUtil = vendido > 0 ? Math.round((utilidad / vendido) * 100) : 0;
@@ -401,9 +405,12 @@ function MetaMes({ facts, metas, onGuardado, onError }) {
   const tono = pct >= 80 ? { barra: '#1F9D55', texto: '#15803D' } : pct >= 50 ? { barra: '#F2B705', texto: '#A16207' } : pct >= 25 ? { barra: '#F97316', texto: '#C2410C' } : { barra: '#DC2626', texto: '#B91C1C' };
 
   const guardar = async () => {
-    const { error: e } = await supabase.from('metas_mensuales').upsert({ mes: claveMes(vista) + '-01', costos: aNumero(txt), updated_at: new Date().toISOString() });
+    const q = esAnio
+      ? supabase.from('metas_anuales').upsert({ anio, costos: aNumero(txt), updated_at: new Date().toISOString() })
+      : supabase.from('metas_mensuales').upsert({ mes: claveMes(vista) + '-01', costos: aNumero(txt), updated_at: new Date().toISOString() });
+    const { error: e } = await q;
     if (e) { onError(e.message); return; }
-    setEditando(false); onGuardado(`Meta de ${MESES_LARGO[vista - 1]} ${anio} guardada.`);
+    setEditando(false); onGuardado(esAnio ? `Meta del año ${anio} guardada.` : `Meta de ${MESES_LARGO[vista - 1]} ${anio} guardada.`);
   };
   const barra = (valorPct, color) => (
     <div style={{ height: 8, borderRadius: 99, background: 'var(--line)', overflow: 'hidden', margin: '8px 0 4px' }}>
@@ -430,8 +437,8 @@ function MetaMes({ facts, metas, onGuardado, onError }) {
           <small>{ventas.length} facturas emitidas {esAnio ? 'en el año' : 'ese mes'} (sin IVA)</small>
         </div>
         <div className="card">
-          <small>{esAnio ? 'Meta del año (suma de los 12 meses)' : 'Meta para cubrir costos de operación'}</small>
-          {editando && !esAnio ? (
+          <small>{esAnio ? `Meta del año ${anio}${anualDefinida ? '' : ' (suma de las metas mensuales)'}` : 'Meta para cubrir costos de operación'}</small>
+          {editando ? (
             <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
               <input autoFocus inputMode="numeric" placeholder="Ej.: 40.000.000" value={txt} onChange={(e) => setTxt(aNumero(e.target.value) ? miles(aNumero(e.target.value)) : '')} style={{ flex: 1, minWidth: 120 }} />
               <button type="button" className="btn btn-dark" onClick={guardar}>Guardar</button>
@@ -444,15 +451,15 @@ function MetaMes({ facts, metas, onGuardado, onError }) {
               <small>{cop(vendido)} de {cop(meta)}{pct < 100 ? ` · faltan ${cop(meta - vendido)}` : ' · meta cumplida'}</small>
             </>
           ) : <small>Aún no hay meta definida.</small>}
-          {!editando && !esAnio && <div><button type="button" className="small-link" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => { setTxt(meta ? miles(meta) : ''); setEditando(true); }}>{meta > 0 ? 'Editar meta' : 'Definir meta'}</button></div>}
-          {esAnio && <small className="muted">La meta se cambia mes a mes.</small>}
+          {!editando && <div><button type="button" className="small-link" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => { const actual = esAnio ? anualDefinida : meta; setTxt(actual ? miles(actual) : ''); setEditando(true); }}>{esAnio ? (anualDefinida ? 'Editar meta del año' : 'Definir meta del año') : (meta > 0 ? 'Editar meta' : 'Definir meta')}</button></div>}
+          {esAnio && anualDefinida > 0 && sumaMeses > 0 && <small className="muted">Metas mensuales sumadas: {cop(sumaMeses)}</small>}
         </div>
         <div className="card">
           <small>Utilidad de {periodo}</small>
           {meta > 0 ? (
             <>
               <b>{cop(utilidad)}</b>
-              <small>{utilidad > 0 ? `${pctUtil}% de lo facturado, una vez cubiertos los costos${esAnio ? ' de los meses transcurridos' : ''}` : 'Se empieza a contar cuando se cubran los costos'}</small>
+              <small>{utilidad > 0 ? `${pctUtil}% de lo facturado, una vez cubiertos los costos${esAnio ? ' del año' : ''}` : 'Se empieza a contar cuando se cubran los costos'}</small>
             </>
           ) : <small>Se calcula cuando haya meta de costos.</small>}
         </div>
