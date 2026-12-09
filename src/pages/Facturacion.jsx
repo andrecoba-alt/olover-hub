@@ -77,6 +77,11 @@ export default function Facturacion() {
     return { por, hechas };
   }, [cots, facturasDeCot]);
 
+  const frecuentes = useMemo(() => {
+    const ult = new Map(); const n = new Map();
+    (facts || []).forEach((f) => { if (!f.cliente_ident) return; n.set(f.cliente_ident, (n.get(f.cliente_ident) || 0) + 1); if (!ult.has(f.cliente_ident) || String(f.fecha) > String(ult.get(f.cliente_ident))) ult.set(f.cliente_ident, f.fecha); });
+    return clientesSiigo.filter((c) => n.has(c.identificacion)).sort((a, b) => String(ult.get(b.identificacion)).localeCompare(String(ult.get(a.identificacion))));
+  }, [facts, clientesSiigo]);
   const sinCot = useMemo(() => (facts || []).filter((f) => !porFactura.has(f.id)), [facts, porFactura]);
   const cartera = useMemo(() => (facts || []).filter((f) => f.saldo > 0).sort((a, b) => String(a.vence || '9').localeCompare(String(b.vence || '9'))), [facts]);
   const hoy = hoyBogota();
@@ -163,7 +168,7 @@ export default function Facturacion() {
                   <button type="button" className="btn btn-light" onClick={() => setAbierta(abierta === c.id ? null : c.id)}>Vincular factura</button>
                   <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => sinFactura(c)}>No requiere factura</button>
                 </div>
-                <DatosFacturacion cot={c} clientesSiigo={clientesSiigo} contactos={contactos} onGuardado={() => { setAviso('Datos de facturación guardados.'); cargar(); }} onError={setError} />
+                <DatosFacturacion cot={c} clientesSiigo={clientesSiigo} frecuentes={frecuentes} contactos={contactos} onGuardado={() => { setAviso('Datos de facturación guardados.'); cargar(); }} onError={setError} />
                 {abierta === c.id && <Selector cot={c} facturas={facts.filter((f) => !porFactura.has(f.id))} onElegir={(f) => vincular(c, f)} />}
               </div>
             ))}
@@ -232,7 +237,7 @@ export default function Facturacion() {
 const COLS = { fact_cliente_ident: '', fact_contacto_nombre: '', fact_contacto_email: '', fact_centro_costos: '', fact_compania: '', fact_orden_compra: '', fact_sin_iva: false };
 const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
-function DatosFacturacion({ cot, clientesSiigo, contactos, onGuardado, onError }) {
+function DatosFacturacion({ cot, clientesSiigo, frecuentes, contactos, onGuardado, onError }) {
   const inicial = useMemo(() => {
     const d = Object.fromEntries(Object.keys(COLS).map((k) => [k, cot[k] ?? COLS[k]]));
     if (!d.fact_cliente_ident) {
@@ -244,6 +249,7 @@ function DatosFacturacion({ cot, clientesSiigo, contactos, onGuardado, onError }
   }, [cot, clientesSiigo]);
   const [d, setD] = useState(inicial);
   const [abierto, setAbierto] = useState(false);
+  const [verTodos, setVerTodos] = useState(false);
   const [guardando, setGuardando] = useState(false);
   useEffect(() => setD(inicial), [inicial]);
 
@@ -276,7 +282,8 @@ function DatosFacturacion({ cot, clientesSiigo, contactos, onGuardado, onError }
                 const t = e.target.value; const f = clientesSiigo.find((x) => `${x.nombre} · ${x.identificacion}` === t);
                 cambiar('fact_cliente_ident', f ? f.identificacion : t);
               }} />
-            <datalist id={'cs-' + cot.id}>{clientesSiigo.map((x) => <option key={x.identificacion} value={`${x.nombre} · ${x.identificacion}`} />)}</datalist>
+            <datalist id={'cs-' + cot.id}>{(verTodos || !frecuentes.length ? clientesSiigo : frecuentes).map((x) => <option key={x.identificacion} value={`${x.nombre} · ${x.identificacion}`} />)}</datalist>
+            <span className="muted" style={{ fontSize: 12 }}><label><input type="checkbox" checked={verTodos} onChange={(e) => setVerTodos(e.target.checked)} /> Ver todos los de Siigo ({clientesSiigo.length}) · por defecto solo tus {frecuentes.length} con facturas</label></span>
           </label>
           <label className="field">Contacto (elige uno anterior o escribe)
             <input list={'ct-' + cot.id} placeholder={delCliente.length ? 'Contactos anteriores de este cliente' : 'Nombre completo'} value={d.fact_contacto_nombre}
