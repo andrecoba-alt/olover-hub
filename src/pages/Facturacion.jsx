@@ -299,7 +299,6 @@ function DatosFacturacion({ cot, clientesSiigo, frecuentes, contactos, onGuardad
   }, [cot, clientesSiigo]);
   const [d, setD] = useState(inicial);
   const [abierto, setAbierto] = useState(false);
-  const [verTodos, setVerTodos] = useState(false);
   const [guardando, setGuardando] = useState(false);
   useEffect(() => setD(inicial), [inicial]);
 
@@ -332,9 +331,8 @@ function DatosFacturacion({ cot, clientesSiigo, frecuentes, contactos, onGuardad
                 const t = e.target.value; const f = clientesSiigo.find((x) => `${x.nombre} · ${x.identificacion}` === t);
                 cambiar('fact_cliente_ident', f ? f.identificacion : t);
               }} />
-            <datalist id={'cs-' + cot.id}>{(verTodos || !frecuentes.length ? clientesSiigo : frecuentes).map((x) => <option key={x.identificacion} value={`${x.nombre} · ${x.identificacion}`} />)}</datalist>
-            <span className="muted" style={{ fontSize: 12 }}><label><input type="checkbox" checked={verTodos} onChange={(e) => setVerTodos(e.target.checked)} /> Ver todos los de Siigo ({clientesSiigo.length}) · por defecto solo tus {frecuentes.length} con facturas</label></span>
-          </label>
+            <datalist id={'cs-' + cot.id}>{[...frecuentes, ...clientesSiigo.filter((x) => !frecuentes.includes(x))].map((x) => <option key={x.identificacion} value={`${x.nombre} · ${x.identificacion}`} />)}</datalist>
+                      </label>
           <label className="field">Contacto (elige uno anterior o escribe)
             <input list={'ct-' + cot.id} placeholder={delCliente.length ? 'Contactos anteriores de este cliente' : 'Nombre completo'} value={d.fact_contacto_nombre}
               onChange={(e) => { const c = delCliente.find((x) => x.nombre === e.target.value); if (c) elegirContacto(c); else cambiar('fact_contacto_nombre', e.target.value); }} />
@@ -344,8 +342,11 @@ function DatosFacturacion({ cot, clientesSiigo, frecuentes, contactos, onGuardad
           <label className="field">Centro de costos (si lo dan)<input value={d.fact_centro_costos} onChange={(e) => cambiar('fact_centro_costos', e.target.value)} /></label>
           <label className="field">Compañía (opcional)<input value={d.fact_compania} onChange={(e) => cambiar('fact_compania', e.target.value)} placeholder="Ej.: Seguros Generales" /></label>
           <label className="field">Orden de compra (opcional)<input value={d.fact_orden_compra} onChange={(e) => cambiar('fact_orden_compra', e.target.value)} /></label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
-            <input type="checkbox" checked={d.fact_sin_iva} onChange={(e) => cambiar('fact_sin_iva', e.target.checked)} /> Esta factura va <b>sin IVA</b> (el cliente lo indicó)
+          <label className="field">IVA de esta factura
+            <select value={d.fact_sin_iva ? 'no' : 'si'} onChange={(e) => cambiar('fact_sin_iva', e.target.value === 'no')}>
+              <option value="si">Con IVA (19%)</option>
+              <option value="no">Sin IVA</option>
+            </select>
           </label>
           <div><button type="button" className="btn btn-dark" disabled={guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar datos'}</button></div>
         </div>
