@@ -1,8 +1,7 @@
-import { miles } from '../lib/moneda';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
-import { cop, hoyBogota } from '../lib/moneda.js';
+import { cop, hoyBogota, aNumero, miles } from '../lib/moneda.js';
 
 const TABS = [
   ['por', 'Por facturar'],
@@ -25,6 +24,7 @@ export default function Facturacion() {
   const [aviso, setAviso] = useState('');
   const [sincronizando, setSincronizando] = useState(false);
   const [abierta, setAbierta] = useState(null);
+  const [metas, setMetas] = useState([]);
 
   const cargar = useCallback(async () => {
     const [c, f, v, cs, ct] = await Promise.all([
@@ -38,6 +38,8 @@ export default function Facturacion() {
     ]);
     const e = c.error || f.error || v.error || cs.error || ct.error;
     if (e) { setError(e.message); return; }
+    const m = await supabase.from('metas_mensuales').select('mes, costos').order('mes');
+    if (!m.error) setMetas(m.data);
     setError(''); setCots(c.data); setFacts(f.data); setVinculos(v.data); setClientesSiigo(cs.data); setContactos(ct.data);
   }, []);
 
@@ -140,6 +142,8 @@ export default function Facturacion() {
         <div className="card"><small>Cartera vencida</small><b>{cop(suma(vencida, (f) => f.saldo))}</b><small>{vencida.length} facturas</small></div>
         <div className="card"><small>Facturas sin cotización</small><b>{sinCot.length}</b><small>Revisa que no falte la cotización</small></div>
       </div>
+
+      {!cargando && <MetaMes facts={facts} metas={metas} onGuardado={(m) => { setAviso(m); cargar(); }} onError={setError} />}
 
       <div role="tablist" aria-label="Sección" className="seg">
         {TABS.map(([id, label]) => (
@@ -350,6 +354,72 @@ function DatosFacturacion({ cot, clientesSiigo, frecuentes, contactos, onGuardad
           <div><button type="button" className="btn btn-dark" disabled={guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar datos'}</button></div>
         </div>
       )}
+    </div>
+  );
+}
+
+const MESES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+function MetaMes({ facts, metas, onGuardado, onError }) {
+  const hoy = hoyBogota();
+  const clave = hoy.slice(0, 7);
+  const [editando, setEditando] = useState(false);
+  const [txt, setTxt] = useState('');
+  // Meta del mes: la guardada para este mes o, si no hay, la más reciente anterior
+  const propia = metas.find((m) => String(m.mes).slice(0, 7) === clave);
+  const previa = [...metas].filter((m) => String(m.mes).slice(0, 7) < clave).pop();
+  const meta = Number((propia || previa)?.costos) || 0;
+  const ventas = (facts || []).filter((f) => String(f.fecha || '').slice(0, 7) === clave);
+  const vendido = ventas.reduce((a, f) => a + (Number(f.subtotal ?? f.total) || 0), 0);
+  const pct = meta > 0 ? Math.round((vendido / meta) * 100) : 0;
+  const utilidad = meta > 0 ? Math.max(0, vendido - meta) : 0;
+  const pctUtil = vendido > 0 ? Math.round((utilidad / vendido) * 100) : 0;
+  const mes = MESES_LARGO[Number(clave.slice(5)) - 1] + ' ' + clave.slice(0, 4);
+
+  const guardar = async () => {
+    const { error: e } = await supabase.from('metas_mensuales').upsert({ mes: clave + '-01', costos: aNumero(txt), updated_at: new Date().toISOString() });
+    if (e) { onError(e.message); return; }
+    setEditando(false); onGuardado('Meta del mes guardada.');
+  };
+  const barra = (valor, color) => (
+    <div style={{ height: 8, borderRadius: 99, background: 'var(--line)', overflow: 'hidden', margin: '8px 0 4px' }}>
+      <div style={{ width: Math.min(100, valor) + '%', height: '100%', background: color }} />
+    </div>
+  );
+
+  return (
+    <div className="resumen" style={{ marginTop: 12 }}>
+      <div className="card">
+        <small>Ventas de {mes}</small>
+        <b>{cop(vendido)}</b>
+        <small>{ventas.length} facturas emitidas este mes (sin IVA)</small>
+      </div>
+      <div className="card">
+        <small>Meta para cubrir costos de operación</small>
+        {editando ? (
+          <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+            <input autoFocus inputMode="numeric" placeholder="Ej.: 40.000.000" value={txt} onChange={(e) => setTxt(aNumero(e.target.value) ? miles(aNumero(e.target.value)) : '')} style={{ flex: 1, minWidth: 120 }} />
+            <button type="button" className="btn btn-dark" onClick={guardar}>Guardar</button>
+            <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => setEditando(false)}>Cancelar</button>
+          </div>
+        ) : meta > 0 ? (
+          <>
+            <b>{pct}%</b>
+            {barra(pct, pct >= 100 ? '#1F9D55' : '#101523')}
+            <small>{cop(vendido)} de {cop(meta)}{pct < 100 ? ` · faltan ${cop(meta - vendido)}` : ' · costos cubiertos'}</small>
+          </>
+        ) : <small>Aún no hay meta definida.</small>}
+        {!editando && <div><button type="button" className="small-link" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => { setTxt(meta ? miles(meta) : ''); setEditando(true); }}>{meta > 0 ? 'Editar meta' : 'Definir meta'}</button></div>}
+      </div>
+      <div className="card">
+        <small>Utilidad del mes</small>
+        {meta > 0 ? (
+          <>
+            <b>{cop(utilidad)}</b>
+            <small>{utilidad > 0 ? `${pctUtil}% de lo facturado, una vez cubiertos los costos` : 'Se empieza a contar cuando se cubran los costos'}</small>
+          </>
+        ) : <small>Se calcula cuando haya meta de costos.</small>}
+      </div>
     </div>
   );
 }

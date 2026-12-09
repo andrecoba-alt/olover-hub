@@ -110,6 +110,14 @@ async function armarFactura(db: any, cotId: string, enviarDian: boolean) {
   return { payload, resumen: { cotizacion: c.consecutivo, cliente: cli?.nombre ?? c.fact_cliente_ident, lineas, subtotal, iva: total - subtotal, total, sin_iva: !!c.fact_sin_iva, vence, observaciones: payload.observations, enviar_dian: enviarDian } };
 }
 
+// Valor sin IVA: total menos el IVA de los renglones. Si Siigo no trae renglones, queda vacío y el Hub usa el total.
+const subtotalSinIva = (f: any): number | null => {
+  const items = Array.isArray(f.items) ? f.items : null;
+  if (!items || !items.length) return null;
+  const iva = items.reduce((a: number, it: any) => a + (Array.isArray(it.taxes) ? it.taxes : []).filter((t: any) => /iva/i.test(String(t.type ?? t.name ?? ""))).reduce((x: number, t: any) => x + (Number(t.value) || 0), 0), 0);
+  return Math.round((Number(f.total) || 0) - iva);
+};
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return responder({ error: "Método no permitido" }, 405);
@@ -172,6 +180,7 @@ Deno.serve(async (req) => {
           cliente_ident: ident,
           cliente_nombre: mapaClientes.get(ident) ?? "",
           total: Math.round(Number(f.total) || 0),
+          subtotal: subtotalSinIva(f),
           saldo: Math.round(Number(f.balance) || 0),
           vence: vencimientos.length ? vencimientos[vencimientos.length - 1] : null,
           estado_dian: String(f.stamp?.status ?? ""),
@@ -201,7 +210,7 @@ Deno.serve(async (req) => {
       const r = await fetch(`${API}/v1/invoices`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Partner-Id": PARTNER, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.id) return responder({ error: `Siigo no creó la factura (${r.status}): ${JSON.stringify(j).slice(0, 600)}` }, 502);
-      await db.from("siigo_facturas").upsert({ id: String(j.id), nombre: String(j.name ?? ""), fecha: payload.date, cliente_ident: payload.customer.identification, cliente_nombre: resumen.cliente, total: resumen.total, saldo: resumen.total, vence: resumen.vence, estado_dian: String(j.stamp?.status ?? ""), observaciones: payload.observations.slice(0, 2000), url_publica: String(j.public_url ?? ""), sincronizada_at: new Date().toISOString() });
+      await db.from("siigo_facturas").upsert({ id: String(j.id), nombre: String(j.name ?? ""), fecha: payload.date, cliente_ident: payload.customer.identification, cliente_nombre: resumen.cliente, total: resumen.total, subtotal: resumen.subtotal, saldo: resumen.total, vence: resumen.vence, estado_dian: String(j.stamp?.status ?? ""), observaciones: payload.observations.slice(0, 2000), url_publica: String(j.public_url ?? ""), sincronizada_at: new Date().toISOString() });
       await db.from("cotizacion_facturas").insert({ cotizacion_id: String(b.cotizacion_id), factura_id: String(j.id), creado_por: quien });
       return responder({ ok: true, nombre: j.name ?? "", id: j.id });
     }
