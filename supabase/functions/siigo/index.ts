@@ -1,5 +1,5 @@
 // OLOVER Hub · Conexión SOLO LECTURA con Siigo Nube.
-// Acciones: "probar" (verifica credenciales) y "sincronizar" (copia facturas y clientes de Siigo al Hub; no cambia nada en Siigo).
+// Acciones: "armar_factura" (vista previa, no escribe), "emitir_factura" (crea la factura en Siigo, requiere confirmado:true), "probar" (verifica credenciales) y "sincronizar" (copia facturas y clientes de Siigo al Hub; no cambia nada en Siigo).
 // Solo administración (se revisa con la sesión de quien llama). Secretos: SIIGO_USERNAME, SIIGO_ACCESS_KEY.
 // Subir con: supabase functions deploy siigo --no-verify-jwt
 
@@ -56,6 +56,58 @@ function forma(v: unknown, prof = 0): unknown {
   if (Array.isArray(v)) return v.length ? [forma(v[0], prof + 1)] : [];
   if (v && typeof v === "object" && prof < 3) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, forma(x, prof + 1)]));
   return v === null ? "null" : typeof v;
+}
+
+
+// ---------- Facturar (escribe en Siigo SOLO con confirmación explícita desde el Hub) ----------
+const FV = { documento: 28418, vendedor: 361, credito: 3224, iva19: 7528, iva0: 14019, codigo: "SER01", dias: 30 };
+const CUENTA = "- Consignar a cuenta de ahorros Bancolombia persona jurídica: 25300016926";
+
+async function armarFactura(db: any, cotId: string, enviarDian: boolean) {
+  const { data: c, error } = await db.from("cotizaciones").select("*, clientes(nombre)").eq("id", cotId).single();
+  if (error || !c) throw new Error("No encontré la cotización");
+  if (c.estado !== "aceptada") throw new Error("Solo se factura una cotización aceptada");
+  if (!c.fact_cliente_ident) throw new Error("Falta elegir el cliente de Siigo en 'Datos de facturación'");
+  const { data: cli } = await db.from("siigo_clientes").select("nombre").eq("identificacion", c.fact_cliente_ident).maybeSingle();
+  const { data: ya } = await db.from("cotizacion_facturas").select("factura_id").eq("cotizacion_id", cotId);
+  if (ya?.length) throw new Error("Esta cotización ya tiene una factura vinculada");
+  const { data: its } = await db.from("cotizacion_items").select("concepto, precio, cantidad").eq("cotizacion_id", cotId).order("posicion");
+  if (!its?.length) throw new Error("La cotización no tiene ítems");
+  const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const esSura = norm(cli?.nombre ?? "").includes("sura");
+  if (esSura && (!c.fact_contacto_nombre || !c.fact_contacto_email)) throw new Error("Para SURA es obligatorio el contacto (nombre completo y correo)");
+  const impuesto = c.fact_sin_iva ? FV.iva0 : FV.iva19;
+  const tasa = c.fact_sin_iva ? 0 : 0.19;
+  const lineas = its.map((i: any) => ({ concepto: String(i.concepto).trim(), cantidad: Number(i.cantidad), precio: Math.round(Number(i.precio)) }));
+  const base = lineas.reduce((a: number, l: any) => a + l.precio * l.cantidad, 0);
+  const rec = Number(c.recargo) || 0;
+  if (rec > 0) lineas.push({ concepto: `Recargo por urgencia (${Math.round(rec * 100)}%)`, cantidad: 1, precio: Math.round(base * rec) });
+  const subtotal = lineas.reduce((a: number, l: any) => a + l.precio * l.cantidad, 0);
+  const total = Math.round(subtotal * (1 + tasa));
+  const partes = [CUENTA];
+  if (c.fact_compania) partes.push(`Compañía: ${c.fact_compania}`);
+  if (c.fact_centro_costos) partes.push(`Centro de costos: ${c.fact_centro_costos}`);
+  if (c.fact_contacto_nombre) partes.push(`Contacto: ${c.fact_contacto_nombre}${c.fact_contacto_email ? " / " + c.fact_contacto_email : ""}`);
+  if (c.fact_orden_compra) partes.push(`Orden de compra: N° ${c.fact_orden_compra}`);
+  const hoy = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+  const vence = new Date(Date.now() - 5 * 3600e3 + FV.dias * 864e5).toISOString().slice(0, 10);
+  const payload = {
+    document: { id: FV.documento },
+    date: hoy,
+    customer: { identification: c.fact_cliente_ident, branch_office: 0 },
+    seller: FV.vendedor,
+    stamp: { send: enviarDian },
+    observations: partes.join(" - "),
+    items: lineas.map((l: any) => ({
+      code: FV.codigo,
+      description: l.concepto.slice(0, 250),
+      quantity: l.cantidad,
+      price: l.precio,
+      taxes: [{ id: impuesto }],
+    })),
+    payments: [{ id: FV.credito, value: total, due_date: vence }],
+  };
+  return { payload, resumen: { cotizacion: c.consecutivo, cliente: cli?.nombre ?? c.fact_cliente_ident, lineas, subtotal, iva: total - subtotal, total, sin_iva: !!c.fact_sin_iva, vence, observaciones: payload.observations, enviar_dian: enviarDian } };
 }
 
 Deno.serve(async (req) => {
@@ -136,6 +188,21 @@ Deno.serve(async (req) => {
         if (error) throw new Error(error.message);
       }
       return responder({ ok: true, facturas: filasFacturas.length, clientes: filasClientes.length });
+    }
+    if (b.accion === "armar_factura") {
+      const { resumen } = await armarFactura(db, String(b.cotizacion_id), !!b.enviar_dian);
+      return responder({ ok: true, resumen });
+    }
+    if (b.accion === "emitir_factura") {
+      if (b.confirmado !== true) return responder({ error: "Falta la confirmación" }, 400);
+      const { payload, resumen } = await armarFactura(db, String(b.cotizacion_id), !!b.enviar_dian);
+      const token = await tokenSiigo();
+      const r = await fetch(`${API}/v1/invoices`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Partner-Id": PARTNER, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.id) return responder({ error: `Siigo no creó la factura (${r.status}): ${JSON.stringify(j).slice(0, 600)}` }, 502);
+      await db.from("siigo_facturas").upsert({ id: String(j.id), nombre: String(j.name ?? ""), fecha: payload.date, cliente_ident: payload.customer.identification, cliente_nombre: resumen.cliente, total: resumen.total, saldo: resumen.total, vence: resumen.vence, estado_dian: String(j.stamp?.status ?? ""), observaciones: payload.observations.slice(0, 2000), url_publica: String(j.public_url ?? ""), sincronizada_at: new Date().toISOString() });
+      await db.from("cotizacion_facturas").insert({ cotizacion_id: String(b.cotizacion_id), factura_id: String(j.id), creado_por: quien });
+      return responder({ ok: true, nombre: j.name ?? "", id: j.id });
     }
     return responder({ error: "Acción desconocida" }, 400);
   } catch (e) {

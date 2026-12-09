@@ -1,3 +1,4 @@
+import { miles } from '../lib/moneda';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
@@ -168,6 +169,7 @@ export default function Facturacion() {
                   <button type="button" className="btn btn-light" onClick={() => setAbierta(abierta === c.id ? null : c.id)}>Vincular factura</button>
                   <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => sinFactura(c)}>No requiere factura</button>
                 </div>
+                <PrepararFactura cot={c} onListo={(m) => { setAviso(m); cargar(); }} onError={setError} />
                 <DatosFacturacion cot={c} clientesSiigo={clientesSiigo} frecuentes={frecuentes} contactos={contactos} onGuardado={() => { setAviso('Datos de facturación guardados.'); cargar(); }} onError={setError} />
                 {abierta === c.id && <Selector cot={c} facturas={facts.filter((f) => !porFactura.has(f.id))} onElegir={(f) => vincular(c, f)} />}
               </div>
@@ -236,6 +238,48 @@ export default function Facturacion() {
 
 const COLS = { fact_cliente_ident: '', fact_contacto_nombre: '', fact_contacto_email: '', fact_centro_costos: '', fact_compania: '', fact_orden_compra: '', fact_sin_iva: false };
 const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+function PrepararFactura({ cot, onListo, onError }) {
+  const [res, setRes] = useState(null);
+  const [cargando, setCargando] = useState(false);
+  const [dian, setDian] = useState(false);
+  const [emitiendo, setEmitiendo] = useState(false);
+  const armar = async (enviar = dian) => {
+    setCargando(true); onError('');
+    const { data, error: e } = await supabase.functions.invoke('siigo', { body: { accion: 'armar_factura', cotizacion_id: cot.id, enviar_dian: enviar } });
+    setCargando(false);
+    if (e || data?.error) { onError(data?.error || e.message); return; }
+    setRes(data.resumen);
+  };
+  const emitir = async () => {
+    if (!window.confirm(`¿Crear la factura de ${cot.consecutivo} en Siigo por $${miles(res.total)}?`)) return;
+    setEmitiendo(true);
+    const { data, error: e } = await supabase.functions.invoke('siigo', { body: { accion: 'emitir_factura', cotizacion_id: cot.id, enviar_dian: dian, confirmado: true } });
+    setEmitiendo(false);
+    if (e || data?.error) { onError(data?.error || e.message); return; }
+    setRes(null); onListo(`Factura ${data.nombre || ''} creada en Siigo y vinculada a ${cot.consecutivo}.`);
+  };
+  return (
+    <div style={{ marginTop: 10 }}>
+      <button type="button" className="btn btn-dark" disabled={cargando} onClick={() => armar()}>{cargando ? 'Preparando…' : 'Preparar factura'}</button>
+      {res && (
+        <div className="card" style={{ marginTop: 10, padding: 14 }}>
+          <b>Vista previa · {res.cliente}</b>
+          <table style={{ width: '100%', marginTop: 8, fontSize: 14 }}><tbody>
+            {res.lineas.map((l, i) => <tr key={i}><td>{l.concepto}</td><td style={{ textAlign: 'right' }}>{l.cantidad} × ${miles(l.precio)}</td></tr>)}
+            <tr><td className="muted">Subtotal</td><td style={{ textAlign: 'right' }}>${miles(res.subtotal)}</td></tr>
+            <tr><td className="muted">{res.sin_iva ? 'Sin IVA' : 'IVA 19%'}</td><td style={{ textAlign: 'right' }}>${miles(res.iva)}</td></tr>
+            <tr><td><b>Total</b></td><td style={{ textAlign: 'right' }}><b>${miles(res.total)}</b></td></tr>
+          </tbody></table>
+          <p className="muted" style={{ fontSize: 13 }}>Crédito a 30 días (vence {res.vence}) · Observaciones: {res.observaciones}</p>
+          <label style={{ fontSize: 14, display: 'block', margin: '6px 0' }}><input type="checkbox" checked={dian} onChange={(e) => { setDian(e.target.checked); armar(e.target.checked); }} /> Enviar a la DIAN y al cliente al crearla (si no, queda para que la revises en Siigo)</label>
+          <button type="button" className="btn btn-dark" disabled={emitiendo} onClick={emitir}>{emitiendo ? 'Creando…' : 'Confirmar y crear en Siigo'}</button>{' '}
+          <button type="button" className="btn" onClick={() => setRes(null)}>Cancelar</button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function DatosFacturacion({ cot, clientesSiigo, frecuentes, contactos, onGuardado, onError }) {
   const inicial = useMemo(() => {
