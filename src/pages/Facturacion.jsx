@@ -7,11 +7,17 @@ const TABS = [
   ['por', 'Por facturar'],
   ['facturadas', 'Facturadas'],
   ['sin', 'Facturas sin cotización'],
+  ['anuladas', 'Anuladas (nota crédito)'],
   ['cartera', 'Cartera'],
 ];
 
 // Las facturas sin cotización solo se revisan desde que el estudio empezó a cotizar en el Hub
 const DESDE_HUB = '2026-12-09';
+
+// Una factura anulada con nota crédito ya no cuenta como venta, ni como factura vigente, ni como cartera
+const esAnulada = (f) => !!f.anulada;
+// Valor sin IVA que de verdad queda de la factura, descontando lo que se anuló con notas crédito (totales o parciales)
+const valorNeto = (f) => Math.max(0, (Number(f.subtotal ?? f.total) || 0) - (Number(f.nota_credito_subtotal) || 0));
 
 const dias = (desde) => Math.max(0, Math.floor((Date.now() - new Date(desde).getTime()) / 86400000));
 const fechaCorta = (f) => (f ? new Date(f + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
@@ -58,9 +64,13 @@ export default function Facturacion() {
     if (e || data?.error) { setSincronizando(false); setError(data?.error || e.message); return; }
     await supabase.rpc('refrescar_contactos');
     setSincronizando(false);
-    setAviso(`Listo: ${data.facturas} facturas y ${data.clientes} clientes al día.`);
+    setAviso(`Listo: ${data.facturas} facturas y ${data.clientes} clientes al día${data.anuladas ? ` (${data.anuladas} anuladas con nota crédito)` : ''}.`);
+    if (data.aviso_notas) setError(`No pude leer las notas crédito de Siigo: ${data.aviso_notas}`);
     cargar();
   };
+
+  const vigentes = useMemo(() => (facts || []).filter((f) => !esAnulada(f)), [facts]);
+  const anuladas = useMemo(() => (facts || []).filter(esAnulada).sort((a, b) => String(b.nota_credito_fecha || b.fecha || '').localeCompare(String(a.nota_credito_fecha || a.fecha || ''))), [facts]);
 
   const porFactura = useMemo(() => {
     const m = new Map();
@@ -69,12 +79,21 @@ export default function Facturacion() {
   }, [vinculos]);
   const facturasDeCot = useMemo(() => {
     const m = new Map();
-    (facts || []).forEach((f) => {
+    vigentes.forEach((f) => {
       const cid = porFactura.get(f.id);
       if (cid) m.set(cid, [...(m.get(cid) || []), f]);
     });
     return m;
-  }, [facts, porFactura]);
+  }, [vigentes, porFactura]);
+  // Cotizaciones cuya factura se anuló con nota crédito: vuelven a "Por facturar" hasta que tengan otra factura
+  const anuladasDeCot = useMemo(() => {
+    const m = new Map();
+    anuladas.forEach((f) => {
+      const cid = porFactura.get(f.id);
+      if (cid) m.set(cid, [...(m.get(cid) || []), f]);
+    });
+    return m;
+  }, [anuladas, porFactura]);
 
   const lista = useMemo(() => {
     const por = []; const hechas = [];
@@ -91,8 +110,8 @@ export default function Facturacion() {
     (facts || []).forEach((f) => { if (!f.cliente_ident) return; n.set(f.cliente_ident, (n.get(f.cliente_ident) || 0) + 1); if (!ult.has(f.cliente_ident) || String(f.fecha) > String(ult.get(f.cliente_ident))) ult.set(f.cliente_ident, f.fecha); });
     return clientesSiigo.filter((c) => n.has(c.identificacion)).sort((a, b) => String(ult.get(b.identificacion)).localeCompare(String(ult.get(a.identificacion))));
   }, [facts, clientesSiigo]);
-  const sinCot = useMemo(() => (facts || []).filter((f) => !porFactura.has(f.id) && String(f.fecha || '') >= DESDE_HUB), [facts, porFactura]);
-  const cartera = useMemo(() => (facts || []).filter((f) => f.saldo > 0).sort((a, b) => String(a.vence || '9').localeCompare(String(b.vence || '9'))), [facts]);
+  const sinCot = useMemo(() => vigentes.filter((f) => !porFactura.has(f.id) && String(f.fecha || '') >= DESDE_HUB), [vigentes, porFactura]);
+  const cartera = useMemo(() => vigentes.filter((f) => f.saldo > 0).sort((a, b) => String(a.vence || '9').localeCompare(String(b.vence || '9'))), [vigentes]);
   const hoy = hoyBogota();
   const vencida = cartera.filter((f) => f.vence && f.vence < hoy);
   const suma = (arr, fn) => arr.reduce((s, x) => s + (Number(fn(x)) || 0), 0);
@@ -154,7 +173,7 @@ export default function Facturacion() {
       <div role="tablist" aria-label="Sección" className="seg">
         {TABS.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
-            {label}<span className="count">{id === 'por' ? lista.por.length : id === 'facturadas' ? lista.hechas.length : id === 'sin' ? sinCot.length : cartera.length}</span>
+            {label}<span className="count">{id === 'por' ? lista.por.length : id === 'facturadas' ? lista.hechas.length : id === 'sin' ? sinCot.length : id === 'anuladas' ? anuladas.length : cartera.length}</span>
           </button>
         ))}
       </div>
@@ -179,9 +198,14 @@ export default function Facturacion() {
                   <button type="button" className="btn btn-light" onClick={() => setAbierta(abierta === c.id ? null : c.id)}>Vincular factura</button>
                   <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => sinFactura(c)}>No requiere factura</button>
                 </div>
+                {(anuladasDeCot.get(c.id) || []).length > 0 && (
+                  <div className="alert" style={{ marginTop: 10 }}>
+                    {(anuladasDeCot.get(c.id) || []).map((f) => `${f.nombre} (anulada con ${f.nota_credito || 'nota crédito'})`).join(', ')}: la factura se anuló, así que esta cotización vuelve a estar por facturar.
+                  </div>
+                )}
                 <DatosFacturacion cot={c} clientesSiigo={clientesSiigo} frecuentes={frecuentes} contactos={contactos} onGuardado={() => { setAviso('Datos de facturación guardados.'); cargar(); }} onError={setError} />
                 <PrepararFactura cot={c} onListo={(m) => { setAviso(m); cargar(); }} onError={setError} />
-                {abierta === c.id && <Selector cot={c} facturas={facts.filter((f) => !porFactura.has(f.id))} onElegir={(f) => vincular(c, f)} />}
+                {abierta === c.id && <Selector cot={c} facturas={vigentes.filter((f) => !porFactura.has(f.id))} onElegir={(f) => vincular(c, f)} />}
               </div>
             ))}
             {exentas.length > 0 && (
@@ -236,6 +260,9 @@ export default function Facturacion() {
 
       {!cargando && tab === 'sin' && (
         <TablaFacturas filas={sinCot} vacio="Todas las facturas tienen cotización vinculada." nota={`Facturas de Siigo desde el ${fechaCorta(DESDE_HUB)} que no están vinculadas a ninguna cotización. Las anteriores a esa fecha no se cuentan. Revisa si falta la cotización.`} />
+      )}
+      {!cargando && tab === 'anuladas' && (
+        <TablaAnuladas filas={anuladas} />
       )}
       {!cargando && tab === 'cartera' && (
         <TablaFacturas filas={cartera} vacio="No hay cartera pendiente." mostrarVence hoy={hoy} />
@@ -384,11 +411,14 @@ function MetaMes({ facts, metas, metasAnuales, onGuardado, onError }) {
     return Number(previa?.costos) || 0;
   };
   const claveMes = (m) => `${anio}-${dosD(m)}`;
-  const valor = (f) => Number(f.subtotal ?? f.total) || 0;
+  const valor = valorNeto;
 
   const anios = [...new Set([anioHoy, ...(facts || []).map((f) => Number(String(f.fecha || '').slice(0, 4))).filter(Boolean)])].sort((a, b) => b - a);
   const esAnio = vista === 0;
-  const ventas = (facts || []).filter((f) => (esAnio ? String(f.fecha || '').slice(0, 4) === String(anio) : String(f.fecha || '').slice(0, 7) === claveMes(vista)));
+  const delPeriodo = (facts || []).filter((f) => (esAnio ? String(f.fecha || '').slice(0, 4) === String(anio) : String(f.fecha || '').slice(0, 7) === claveMes(vista)));
+  const ventas = delPeriodo.filter((f) => !esAnulada(f));
+  const anuladasPeriodo = delPeriodo.filter(esAnulada);
+  const restado = anuladasPeriodo.reduce((a, f) => a + (Number(f.subtotal ?? f.total) || 0), 0);
   const vendido = ventas.reduce((a, f) => a + valor(f), 0);
 
   // Meta del periodo: en un mes, la de ese mes; en el año, la meta anual si ya está definida y, si no, la suma de las metas mensuales
@@ -435,6 +465,7 @@ function MetaMes({ facts, metas, metasAnuales, onGuardado, onError }) {
           <small>Ventas de {periodo}</small>
           <b>{cop(vendido)}</b>
           <small>{ventas.length} facturas emitidas {esAnio ? 'en el año' : 'ese mes'} (sin IVA)</small>
+          {anuladasPeriodo.length > 0 && <small className="muted">No incluye {anuladasPeriodo.length} {anuladasPeriodo.length === 1 ? 'factura anulada' : 'facturas anuladas'} con nota crédito ({cop(restado)}).</small>}
         </div>
         <div className="card">
           <small>{esAnio ? `Meta del año ${anio}${anualDefinida ? '' : ' (suma de las metas mensuales)'}` : 'Meta para cubrir costos de operación'}</small>
@@ -520,6 +551,33 @@ function TablaFacturas({ filas, vacio, nota, mostrarVence, hoy }) {
                 {mostrarVence && <td style={{ color: f.vence && f.vence < hoy ? '#b42318' : undefined }}>{fechaCorta(f.vence)}</td>}
                 <td style={{ textAlign: 'right' }}>{cop(f.total)}</td>
                 <td style={{ textAlign: 'right' }}>{f.saldo > 0 ? cop(f.saldo) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function TablaAnuladas({ filas }) {
+  if (!filas.length) return <div className="empty">No hay facturas anuladas con nota crédito.</div>;
+  const total = filas.reduce((a, f) => a + (Number(f.subtotal ?? f.total) || 0), 0);
+  return (
+    <>
+      <p className="muted">Facturas que se anularon con nota crédito en Siigo. No cuentan como ventas. Revisa que el trabajo se haya vuelto a facturar (si no, quedó sin cobrar). En total: {cop(total)} sin IVA en {filas.length} {filas.length === 1 ? 'factura' : 'facturas'}.</p>
+      <div className="card" style={{ overflowX: 'auto' }}>
+        <table className="tabla">
+          <thead><tr><th>Factura</th><th>Cliente</th><th>Fecha</th><th>Nota crédito</th><th>Fecha nota</th><th style={{ textAlign: 'right' }}>Sin IVA</th></tr></thead>
+          <tbody>
+            {filas.slice(0, 300).map((f) => (
+              <tr key={f.id}>
+                <td>{f.url_publica ? <a href={f.url_publica} target="_blank" rel="noreferrer">{f.nombre}</a> : f.nombre}</td>
+                <td>{f.cliente_nombre || f.cliente_ident}</td>
+                <td>{fechaCorta(f.fecha)}</td>
+                <td>{f.nota_credito || '—'}</td>
+                <td>{fechaCorta(f.nota_credito_fecha)}</td>
+                <td style={{ textAlign: 'right' }}>{cop(f.subtotal ?? f.total)}</td>
               </tr>
             ))}
           </tbody>

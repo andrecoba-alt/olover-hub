@@ -135,8 +135,10 @@ Deno.serve(async (req) => {
       const token = await tokenSiigo();
       const f = await siigo(token, "/v1/invoices?page=1&page_size=1");
       const c = await siigo(token, "/v1/customers?page=1&page_size=1");
+      const nc = await siigo(token, "/v1/credit-notes?page=1&page_size=1");
       return responder({
         ok: true,
+        notas_credito: { status: nc.status, total: nc.json?.pagination?.total_results ?? null, forma: forma(nc.json?.results?.[0]) },
         facturas: { status: f.status, total: f.json?.pagination?.total_results ?? null, forma: forma(f.json?.results?.[0]) },
         clientes: { status: c.status, total: c.json?.pagination?.total_results ?? null },
         error_facturas: f.status >= 400 ? f.json : undefined,
@@ -197,7 +199,38 @@ Deno.serve(async (req) => {
         const { error } = await db.from("siigo_facturas").upsert(filasFacturas.slice(i, i + 200));
         if (error) throw new Error(error.message);
       }
-      return responder({ ok: true, facturas: filasFacturas.length, clientes: filasClientes.length });
+      // Notas crédito: cada una trae la factura que anula (invoice.id / invoice.name).
+      // Si Siigo no deja leerlas, las facturas se sincronizan igual y se conservan las marcas que ya había.
+      let notasCredito: any[] = [];
+      let avisoNotas = "";
+      try { notasCredito = await todo("/v1/credit-notes"); } catch (e) { avisoNotas = (e as Error).message; }
+      const porId = new Map(filasFacturas.map((f) => [f.id, f]));
+      const porNombre = new Map(filasFacturas.map((f) => [f.nombre, f]));
+      const acumulado = new Map<string, { nombres: string[]; fecha: string | null; sub: number; total: number }>();
+      notasCredito.forEach((n) => {
+        const f = porId.get(String(n.invoice?.id ?? "")) ?? porNombre.get(String(n.invoice?.name ?? ""));
+        if (!f) return;
+        const total = Math.round(Number(n.total) || 0);
+        const baseFactura = Number(f.subtotal ?? f.total) || 0;
+        // Valor sin IVA de la nota; si Siigo no trae renglones, se calcula en proporción a la factura
+        const sub = subtotalSinIva(n) ?? (f.total > 0 ? Math.round(total * (baseFactura / f.total)) : total);
+        const a = acumulado.get(f.id) ?? { nombres: [], fecha: null, sub: 0, total: 0 };
+        a.nombres.push(String(n.name ?? ""));
+        const d = dia(n.date);
+        if (d && (!a.fecha || d > a.fecha)) a.fecha = d;
+        a.sub += sub; a.total += total;
+        acumulado.set(f.id, a);
+      });
+      const filasNotas = [...acumulado.entries()].map(([id, a]) => {
+        const f = porId.get(id)!;
+        const base = Number(f.subtotal ?? f.total) || 0;
+        return { id, anulada: a.sub >= base - 1, nota_credito: a.nombres.join(", "), nota_credito_fecha: a.fecha, nota_credito_subtotal: a.sub, nota_credito_total: a.total };
+      });
+      for (let i = 0; i < filasNotas.length; i += 200) {
+        const { error } = await db.from("siigo_facturas").upsert(filasNotas.slice(i, i + 200));
+        if (error) throw new Error(error.message);
+      }
+      return responder({ ok: true, facturas: filasFacturas.length, clientes: filasClientes.length, notas_credito: notasCredito.length, anuladas: filasNotas.filter((x) => x.anulada).length, aviso_notas: avisoNotas || undefined });
     }
     if (b.accion === "armar_factura") {
       const { resumen } = await armarFactura(db, String(b.cotizacion_id), !!b.enviar_dian);
