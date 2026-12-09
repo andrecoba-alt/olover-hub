@@ -18,22 +18,26 @@ export default function Facturacion() {
   const [cots, setCots] = useState(null);
   const [facts, setFacts] = useState(null);
   const [vinculos, setVinculos] = useState([]);
+  const [clientesSiigo, setClientesSiigo] = useState([]);
+  const [contactos, setContactos] = useState([]);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [sincronizando, setSincronizando] = useState(false);
   const [abierta, setAbierta] = useState(null);
 
   const cargar = useCallback(async () => {
-    const [c, f, v] = await Promise.all([
+    const [c, f, v, cs, ct] = await Promise.all([
       supabase.from('cotizaciones')
-        .select('id, consecutivo, titulo, fecha, total, subtotal, respondida_at, sin_factura, sin_factura_motivo, cliente_id, clientes(id, nombre, siigo_identificacion)')
+        .select('id, consecutivo, titulo, fecha, total, subtotal, respondida_at, sin_factura, sin_factura_motivo, cliente_id, clientes(id, nombre, siigo_identificacion), fact_cliente_ident, fact_contacto_nombre, fact_contacto_email, fact_centro_costos, fact_compania, fact_orden_compra, fact_sin_iva')
         .eq('estado', 'aceptada').order('respondida_at', { ascending: false, nullsFirst: false }).limit(500),
       supabase.from('siigo_facturas').select('*').order('fecha', { ascending: false }).limit(2000),
       supabase.from('cotizacion_facturas').select('cotizacion_id, factura_id').limit(5000),
+      supabase.from('siigo_clientes').select('identificacion, nombre').order('nombre').limit(3000),
+      supabase.from('siigo_contactos').select('*').order('ultima_vez', { ascending: false }).limit(5000),
     ]);
-    const e = c.error || f.error || v.error;
+    const e = c.error || f.error || v.error || cs.error || ct.error;
     if (e) { setError(e.message); return; }
-    setError(''); setCots(c.data); setFacts(f.data); setVinculos(v.data);
+    setError(''); setCots(c.data); setFacts(f.data); setVinculos(v.data); setClientesSiigo(cs.data); setContactos(ct.data);
   }, []);
 
   useEffect(() => { cargar(); }, [cargar]);
@@ -42,8 +46,9 @@ export default function Facturacion() {
   const sincronizar = async () => {
     setSincronizando(true); setError('');
     const { data, error: e } = await supabase.functions.invoke('siigo', { body: { accion: 'sincronizar' } });
+    if (e || data?.error) { setSincronizando(false); setError(data?.error || e.message); return; }
+    await supabase.rpc('refrescar_contactos');
     setSincronizando(false);
-    if (e || data?.error) { setError(data?.error || e.message); return; }
     setAviso(`Listo: ${data.facturas} facturas y ${data.clientes} clientes al día.`);
     cargar();
   };
@@ -158,6 +163,7 @@ export default function Facturacion() {
                   <button type="button" className="btn btn-light" onClick={() => setAbierta(abierta === c.id ? null : c.id)}>Vincular factura</button>
                   <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => sinFactura(c)}>No requiere factura</button>
                 </div>
+                <DatosFacturacion cot={c} clientesSiigo={clientesSiigo} contactos={contactos} onGuardado={() => { setAviso('Datos de facturación guardados.'); cargar(); }} onError={setError} />
                 {abierta === c.id && <Selector cot={c} facturas={facts.filter((f) => !porFactura.has(f.id))} onElegir={(f) => vincular(c, f)} />}
               </div>
             ))}
@@ -220,6 +226,74 @@ export default function Facturacion() {
 
       {aviso && <div className="toast" role="status">{aviso}</div>}
     </>
+  );
+}
+
+const COLS = { fact_cliente_ident: '', fact_contacto_nombre: '', fact_contacto_email: '', fact_centro_costos: '', fact_compania: '', fact_orden_compra: '', fact_sin_iva: false };
+const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+function DatosFacturacion({ cot, clientesSiigo, contactos, onGuardado, onError }) {
+  const inicial = useMemo(() => {
+    const d = Object.fromEntries(Object.keys(COLS).map((k) => [k, cot[k] ?? COLS[k]]));
+    if (!d.fact_cliente_ident) {
+      const guardado = cot.clientes?.siigo_identificacion;
+      const porNombre = clientesSiigo.find((x) => cot.clientes?.nombre && norm(x.nombre) === norm(cot.clientes.nombre));
+      d.fact_cliente_ident = guardado || porNombre?.identificacion || '';
+    }
+    return d;
+  }, [cot, clientesSiigo]);
+  const [d, setD] = useState(inicial);
+  const [abierto, setAbierto] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => setD(inicial), [inicial]);
+
+  const cliente = clientesSiigo.find((x) => x.identificacion === d.fact_cliente_ident);
+  const delCliente = contactos.filter((x) => x.cliente_ident === d.fact_cliente_ident);
+  const esSura = norm(cliente?.nombre || cot.clientes?.nombre).includes('sura');
+  const faltan = [];
+  if (!d.fact_cliente_ident) faltan.push('cliente de Siigo');
+  if (esSura && (!d.fact_contacto_nombre || !d.fact_contacto_email)) faltan.push('contacto (nombre y correo)');
+  const cambiar = (k, v) => setD({ ...d, [k]: v });
+  const elegirContacto = (c) => setD({ ...d, fact_contacto_nombre: c.nombre, fact_contacto_email: c.email, fact_centro_costos: d.fact_centro_costos || c.centro_costos, fact_compania: d.fact_compania || c.compania });
+  const guardar = async () => {
+    setGuardando(true);
+    const { error: e } = await supabase.from('cotizaciones').update({ ...d, fact_contacto_email: d.fact_contacto_email.trim().toLowerCase() }).eq('id', cot.id);
+    setGuardando(false);
+    if (e) onError(e.message); else { setAbierto(false); onGuardado(); }
+  };
+
+  return (
+    <div style={{ marginTop: 10 }}>
+      <button type="button" className="small-link" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => setAbierto(!abierto)}>
+        {abierto ? 'Ocultar datos de facturación' : 'Datos de facturación'}
+      </button>
+      {!abierto && <span className="muted" style={{ fontSize: 13, marginLeft: 8 }}>{faltan.length ? `Faltan: ${faltan.join(', ')}` : `Listo · ${cliente?.nombre || ''}${d.fact_sin_iva ? ' · sin IVA' : ''}`}</span>}
+      {abierto && (
+        <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+          <label className="field">Cliente (de Siigo)
+            <input list={'cs-' + cot.id} placeholder="Escribe para buscar…" value={cliente ? `${cliente.nombre} · ${cliente.identificacion}` : d.fact_cliente_ident}
+              onChange={(e) => {
+                const t = e.target.value; const f = clientesSiigo.find((x) => `${x.nombre} · ${x.identificacion}` === t);
+                cambiar('fact_cliente_ident', f ? f.identificacion : t);
+              }} />
+            <datalist id={'cs-' + cot.id}>{clientesSiigo.map((x) => <option key={x.identificacion} value={`${x.nombre} · ${x.identificacion}`} />)}</datalist>
+          </label>
+          <label className="field">Contacto (elige uno anterior o escribe)
+            <input list={'ct-' + cot.id} placeholder={delCliente.length ? 'Contactos anteriores de este cliente' : 'Nombre completo'} value={d.fact_contacto_nombre}
+              onChange={(e) => { const c = delCliente.find((x) => x.nombre === e.target.value); if (c) elegirContacto(c); else cambiar('fact_contacto_nombre', e.target.value); }} />
+            <datalist id={'ct-' + cot.id}>{delCliente.map((x) => <option key={x.email} value={x.nombre}>{x.email}</option>)}</datalist>
+          </label>
+          <label className="field">Correo del contacto<input type="email" value={d.fact_contacto_email} onChange={(e) => cambiar('fact_contacto_email', e.target.value)} /></label>
+          <label className="field">Centro de costos (si lo dan)<input value={d.fact_centro_costos} onChange={(e) => cambiar('fact_centro_costos', e.target.value)} /></label>
+          <label className="field">Compañía (opcional)<input value={d.fact_compania} onChange={(e) => cambiar('fact_compania', e.target.value)} placeholder="Ej.: Seguros Generales" /></label>
+          <label className="field">Orden de compra (opcional)<input value={d.fact_orden_compra} onChange={(e) => cambiar('fact_orden_compra', e.target.value)} /></label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+            <input type="checkbox" checked={d.fact_sin_iva} onChange={(e) => cambiar('fact_sin_iva', e.target.checked)} /> Esta factura va <b>sin IVA</b> (el cliente lo indicó)
+          </label>
+          <div><button type="button" className="btn btn-dark" disabled={guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar datos'}</button></div>
+        </div>
+      )}
+    </div>
   );
 }
 
