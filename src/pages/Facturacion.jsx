@@ -362,70 +362,102 @@ function DatosFacturacion({ cot, clientesSiigo, frecuentes, contactos, onGuardad
 }
 
 const MESES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const dosD = (n) => String(n).padStart(2, '0');
 
 function MetaMes({ facts, metas, onGuardado, onError }) {
   const hoy = hoyBogota();
-  const clave = hoy.slice(0, 7);
+  const anioHoy = Number(hoy.slice(0, 4));
+  const mesHoy = Number(hoy.slice(5, 7));
+  const [anio, setAnio] = useState(anioHoy);
+  const [vista, setVista] = useState(mesHoy); // 1-12 = un mes, 0 = todo el año
   const [editando, setEditando] = useState(false);
   const [txt, setTxt] = useState('');
-  // Meta del mes: la guardada para este mes o, si no hay, la más reciente anterior
-  const propia = metas.find((m) => String(m.mes).slice(0, 7) === clave);
-  const previa = [...metas].filter((m) => String(m.mes).slice(0, 7) < clave).pop();
-  const meta = Number((propia || previa)?.costos) || 0;
-  const ventas = (facts || []).filter((f) => String(f.fecha || '').slice(0, 7) === clave);
-  const vendido = ventas.reduce((a, f) => a + (Number(f.subtotal ?? f.total) || 0), 0);
+
+  // Meta de un mes: la guardada para ese mes o, si no hay, la más reciente anterior
+  const metaDe = (clave) => {
+    const propia = metas.find((m) => String(m.mes).slice(0, 7) === clave);
+    if (propia) return Number(propia.costos) || 0;
+    const previa = [...metas].filter((m) => String(m.mes).slice(0, 7) < clave).pop();
+    return Number(previa?.costos) || 0;
+  };
+  const claveMes = (m) => `${anio}-${dosD(m)}`;
+  const valor = (f) => Number(f.subtotal ?? f.total) || 0;
+
+  const anios = [...new Set([anioHoy, ...(facts || []).map((f) => Number(String(f.fecha || '').slice(0, 4))).filter(Boolean)])].sort((a, b) => b - a);
+  const esAnio = vista === 0;
+  const ventas = (facts || []).filter((f) => (esAnio ? String(f.fecha || '').slice(0, 4) === String(anio) : String(f.fecha || '').slice(0, 7) === claveMes(vista)));
+  const vendido = ventas.reduce((a, f) => a + valor(f), 0);
+
+  // Meta del periodo y costos que ya "corrieron": en un mes es la meta del mes; en el año, la suma de los 12 meses
+  const mesesTranscurridos = anio < anioHoy ? 12 : anio === anioHoy ? mesHoy : 0;
+  const meta = esAnio ? Array.from({ length: 12 }, (_, k) => metaDe(claveMes(k + 1))).reduce((a, b) => a + b, 0) : metaDe(claveMes(vista));
+  const costosCorridos = esAnio ? Array.from({ length: mesesTranscurridos }, (_, k) => metaDe(claveMes(k + 1))).reduce((a, b) => a + b, 0) : meta;
   const pct = meta > 0 ? Math.round((vendido / meta) * 100) : 0;
-  const utilidad = meta > 0 ? Math.max(0, vendido - meta) : 0;
+  const utilidad = meta > 0 ? Math.max(0, vendido - costosCorridos) : 0;
   const pctUtil = vendido > 0 ? Math.round((utilidad / vendido) * 100) : 0;
+  const periodo = esAnio ? `el año ${anio}` : `${MESES_LARGO[vista - 1]} ${anio}`;
+
   // Semáforo de la meta: rojo → naranja → amarillo → verde
   const tono = pct >= 80 ? { barra: '#1F9D55', texto: '#15803D' } : pct >= 50 ? { barra: '#F2B705', texto: '#A16207' } : pct >= 25 ? { barra: '#F97316', texto: '#C2410C' } : { barra: '#DC2626', texto: '#B91C1C' };
-  const mes = MESES_LARGO[Number(clave.slice(5)) - 1] + ' ' + clave.slice(0, 4);
 
   const guardar = async () => {
-    const { error: e } = await supabase.from('metas_mensuales').upsert({ mes: clave + '-01', costos: aNumero(txt), updated_at: new Date().toISOString() });
+    const { error: e } = await supabase.from('metas_mensuales').upsert({ mes: claveMes(vista) + '-01', costos: aNumero(txt), updated_at: new Date().toISOString() });
     if (e) { onError(e.message); return; }
-    setEditando(false); onGuardado('Meta del mes guardada.');
+    setEditando(false); onGuardado(`Meta de ${MESES_LARGO[vista - 1]} ${anio} guardada.`);
   };
-  const barra = (valor, color) => (
+  const barra = (valorPct, color) => (
     <div style={{ height: 8, borderRadius: 99, background: 'var(--line)', overflow: 'hidden', margin: '8px 0 4px' }}>
-      <div style={{ width: Math.min(100, valor) + '%', height: '100%', background: color }} />
+      <div style={{ width: Math.min(100, valorPct) + '%', height: '100%', background: color }} />
     </div>
   );
 
   return (
-    <div className="resumen" style={{ marginTop: 12 }}>
-      <div className="card">
-        <small>Ventas de {mes}</small>
-        <b>{cop(vendido)}</b>
-        <small>{ventas.length} facturas emitidas este mes (sin IVA)</small>
+    <>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+        <small className="muted">Ver:</small>
+        <select value={vista} onChange={(e) => { setVista(Number(e.target.value)); setEditando(false); }} aria-label="Mes">
+          {MESES_LARGO.map((n, k) => <option key={n} value={k + 1}>{n.charAt(0).toUpperCase() + n.slice(1)}</option>)}
+          <option value={0}>Todo el año</option>
+        </select>
+        <select value={anio} onChange={(e) => { setAnio(Number(e.target.value)); setEditando(false); }} aria-label="Año">
+          {anios.map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
       </div>
-      <div className="card">
-        <small>Meta para cubrir costos de operación</small>
-        {editando ? (
-          <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-            <input autoFocus inputMode="numeric" placeholder="Ej.: 40.000.000" value={txt} onChange={(e) => setTxt(aNumero(e.target.value) ? miles(aNumero(e.target.value)) : '')} style={{ flex: 1, minWidth: 120 }} />
-            <button type="button" className="btn btn-dark" onClick={guardar}>Guardar</button>
-            <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => setEditando(false)}>Cancelar</button>
-          </div>
-        ) : meta > 0 ? (
-          <>
-            <b style={{ color: tono.texto }}>{pct}%</b>
-            {barra(pct, tono.barra)}
-            <small>{cop(vendido)} de {cop(meta)}{pct < 100 ? ` · faltan ${cop(meta - vendido)}` : ' · costos cubiertos'}</small>
-          </>
-        ) : <small>Aún no hay meta definida.</small>}
-        {!editando && <div><button type="button" className="small-link" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => { setTxt(meta ? miles(meta) : ''); setEditando(true); }}>{meta > 0 ? 'Editar meta' : 'Definir meta'}</button></div>}
+      <div className="resumen" style={{ marginTop: 8 }}>
+        <div className="card">
+          <small>Ventas de {periodo}</small>
+          <b>{cop(vendido)}</b>
+          <small>{ventas.length} facturas emitidas {esAnio ? 'en el año' : 'ese mes'} (sin IVA)</small>
+        </div>
+        <div className="card">
+          <small>{esAnio ? 'Meta del año (suma de los 12 meses)' : 'Meta para cubrir costos de operación'}</small>
+          {editando && !esAnio ? (
+            <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+              <input autoFocus inputMode="numeric" placeholder="Ej.: 40.000.000" value={txt} onChange={(e) => setTxt(aNumero(e.target.value) ? miles(aNumero(e.target.value)) : '')} style={{ flex: 1, minWidth: 120 }} />
+              <button type="button" className="btn btn-dark" onClick={guardar}>Guardar</button>
+              <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => setEditando(false)}>Cancelar</button>
+            </div>
+          ) : meta > 0 ? (
+            <>
+              <b style={{ color: tono.texto }}>{pct}%</b>
+              {barra(pct, tono.barra)}
+              <small>{cop(vendido)} de {cop(meta)}{pct < 100 ? ` · faltan ${cop(meta - vendido)}` : ' · meta cumplida'}</small>
+            </>
+          ) : <small>Aún no hay meta definida.</small>}
+          {!editando && !esAnio && <div><button type="button" className="small-link" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => { setTxt(meta ? miles(meta) : ''); setEditando(true); }}>{meta > 0 ? 'Editar meta' : 'Definir meta'}</button></div>}
+          {esAnio && <small className="muted">La meta se cambia mes a mes.</small>}
+        </div>
+        <div className="card">
+          <small>Utilidad de {periodo}</small>
+          {meta > 0 ? (
+            <>
+              <b>{cop(utilidad)}</b>
+              <small>{utilidad > 0 ? `${pctUtil}% de lo facturado, una vez cubiertos los costos${esAnio ? ' de los meses transcurridos' : ''}` : 'Se empieza a contar cuando se cubran los costos'}</small>
+            </>
+          ) : <small>Se calcula cuando haya meta de costos.</small>}
+        </div>
       </div>
-      <div className="card">
-        <small>Utilidad del mes</small>
-        {meta > 0 ? (
-          <>
-            <b>{cop(utilidad)}</b>
-            <small>{utilidad > 0 ? `${pctUtil}% de lo facturado, una vez cubiertos los costos` : 'Se empieza a contar cuando se cubran los costos'}</small>
-          </>
-        ) : <small>Se calcula cuando haya meta de costos.</small>}
-      </div>
-    </div>
+    </>
   );
 }
 
