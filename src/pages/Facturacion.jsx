@@ -239,6 +239,12 @@ export default function Facturacion() {
 const COLS = { fact_cliente_ident: '', fact_contacto_nombre: '', fact_contacto_email: '', fact_centro_costos: '', fact_compania: '', fact_orden_compra: '', fact_sin_iva: false };
 const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
+async function mensajeError(e, data) {
+  if (data?.error) return data.error;
+  try { const j = await e?.context?.json?.(); if (j?.error) return j.error; } catch { /* sigue */ }
+  return e?.message || 'Error desconocido';
+}
+
 function PrepararFactura({ cot, onListo, onError }) {
   const [res, setRes] = useState(null);
   const [cargando, setCargando] = useState(false);
@@ -248,7 +254,7 @@ function PrepararFactura({ cot, onListo, onError }) {
     setCargando(true); onError('');
     const { data, error: e } = await supabase.functions.invoke('siigo', { body: { accion: 'armar_factura', cotizacion_id: cot.id, enviar_dian: enviar } });
     setCargando(false);
-    if (e || data?.error) { onError(data?.error || e.message); return; }
+    if (e || data?.error) { onError(await mensajeError(e, data)); return; }
     setRes(data.resumen);
   };
   const emitir = async () => {
@@ -256,7 +262,7 @@ function PrepararFactura({ cot, onListo, onError }) {
     setEmitiendo(true);
     const { data, error: e } = await supabase.functions.invoke('siigo', { body: { accion: 'emitir_factura', cotizacion_id: cot.id, enviar_dian: dian, confirmado: true } });
     setEmitiendo(false);
-    if (e || data?.error) { onError(data?.error || e.message); return; }
+    if (e || data?.error) { onError(await mensajeError(e, data)); return; }
     setRes(null); onListo(`Factura ${data.nombre || ''} creada en Siigo y vinculada a ${cot.consecutivo}.`);
   };
   return (
