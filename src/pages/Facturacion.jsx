@@ -169,8 +169,8 @@ export default function Facturacion() {
                   <button type="button" className="btn btn-light" onClick={() => setAbierta(abierta === c.id ? null : c.id)}>Vincular factura</button>
                   <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => sinFactura(c)}>No requiere factura</button>
                 </div>
-                <PrepararFactura cot={c} onListo={(m) => { setAviso(m); cargar(); }} onError={setError} />
                 <DatosFacturacion cot={c} clientesSiigo={clientesSiigo} frecuentes={frecuentes} contactos={contactos} onGuardado={() => { setAviso('Datos de facturación guardados.'); cargar(); }} onError={setError} />
+                <PrepararFactura cot={c} onListo={(m) => { setAviso(m); cargar(); }} onError={setError} />
                 {abierta === c.id && <Selector cot={c} facturas={facts.filter((f) => !porFactura.has(f.id))} onElegir={(f) => vincular(c, f)} />}
               </div>
             ))}
@@ -267,7 +267,7 @@ function PrepararFactura({ cot, onListo, onError }) {
   };
   return (
     <div style={{ marginTop: 10 }}>
-      <button type="button" className="btn btn-dark" disabled={cargando} onClick={() => armar()}>{cargando ? 'Preparando…' : 'Preparar factura'}</button>
+      <button type="button" className="btn btn-dark" disabled={cargando} onClick={() => armar()}>{cargando ? 'Preparando…' : '2. Preparar factura'}</button>
       {res && (
         <div className="card" style={{ marginTop: 10, padding: 14 }}>
           <b>Vista previa · {res.cliente}</b>
@@ -320,8 +320,8 @@ function DatosFacturacion({ cot, clientesSiigo, frecuentes, contactos, onGuardad
 
   return (
     <div style={{ marginTop: 10 }}>
-      <button type="button" className="small-link" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => setAbierto(!abierto)}>
-        {abierto ? 'Ocultar datos de facturación' : 'Datos de facturación'}
+      <button type="button" className="btn" onClick={() => setAbierto(!abierto)}>
+        {abierto ? 'Ocultar datos de facturación' : '1. Llenar datos de facturación'}
       </button>
       {!abierto && <span className="muted" style={{ fontSize: 13, marginLeft: 8 }}>{faltan.length ? `Faltan: ${faltan.join(', ')}` : `Listo · ${cliente?.nombre || ''}${d.fact_sin_iva ? ' · sin IVA' : ''}`}</span>}
       {abierto && (
