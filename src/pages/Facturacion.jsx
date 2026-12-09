@@ -374,6 +374,8 @@ function MetaMes({ facts, metas, onGuardado, onError }) {
   const pct = meta > 0 ? Math.round((vendido / meta) * 100) : 0;
   const utilidad = meta > 0 ? Math.max(0, vendido - meta) : 0;
   const pctUtil = vendido > 0 ? Math.round((utilidad / vendido) * 100) : 0;
+  // Semáforo de la meta: rojo → naranja → amarillo → verde
+  const tono = pct >= 80 ? { barra: '#1F9D55', texto: '#15803D' } : pct >= 50 ? { barra: '#F2B705', texto: '#A16207' } : pct >= 25 ? { barra: '#F97316', texto: '#C2410C' } : { barra: '#DC2626', texto: '#B91C1C' };
   const mes = MESES_LARGO[Number(clave.slice(5)) - 1] + ' ' + clave.slice(0, 4);
 
   const guardar = async () => {
@@ -404,8 +406,8 @@ function MetaMes({ facts, metas, onGuardado, onError }) {
           </div>
         ) : meta > 0 ? (
           <>
-            <b>{pct}%</b>
-            {barra(pct, pct >= 100 ? '#1F9D55' : '#101523')}
+            <b style={{ color: tono.texto }}>{pct}%</b>
+            {barra(pct, tono.barra)}
             <small>{cop(vendido)} de {cop(meta)}{pct < 100 ? ` · faltan ${cop(meta - vendido)}` : ' · costos cubiertos'}</small>
           </>
         ) : <small>Aún no hay meta definida.</small>}
