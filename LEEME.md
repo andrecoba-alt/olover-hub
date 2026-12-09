@@ -101,3 +101,13 @@ npm run dev                  # http://localhost:5173
 
 1. Activar Google Calendar (pasos en `docs/PASOS-CALENDARIO.md`).
 2. Vista de mes, y pasar los datos de Crono al Hub cuando el equipo esté listo para cambiarse.
+
+## Notas crédito de Siigo
+
+Una factura anulada con nota crédito no cuenta como venta. La sincronización con Siigo lee las notas crédito (`/v1/credit-notes`, cada una trae la factura que anula) y marca la factura (`anulada`, `nota_credito`, `nota_credito_subtotal`). Facturación descuenta ese valor de las ventas, la meta y la utilidad, la saca de cartera y de "Facturas sin cotización", y la lista en la pestaña **Anuladas**. Una cotización cuya factura se anuló vuelve a "Por facturar".
+
+Para activarlo, una sola vez:
+
+1. Supabase › SQL Editor › ejecuta `supabase/migrations/20261209000400_notas_credito.sql` (también deja marcadas las 19 notas crédito que existían al 8 dic 2026).
+2. Sube la función: `supabase functions deploy siigo --no-verify-jwt`.
+3. En Facturación pulsa **Sincronizar con Siigo**.
