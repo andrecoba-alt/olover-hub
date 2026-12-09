@@ -151,7 +151,8 @@ Deno.serve(async (req) => {
       const mapaClientes = new Map<string, string>();
       const unicos = new Map<string, { identificacion: string; nombre: string }>();
       clientes.forEach((c) => {
-        const nombre = String(c.commercial_name || (Array.isArray(c.name) ? c.name.join(" ") : c.name) || "").trim();
+        const real = (t: unknown) => { const x = String(t ?? "").trim(); return x && !/^no aplica$/i.test(x) ? x : ""; };
+        const nombre = real(Array.isArray(c.name) ? c.name.join(" ") : c.name) || real(c.commercial_name) || String(c.identification ?? "");
         const ident = String(c.identification ?? "").trim();
         if (!ident) return;
         if (!mapaClientes.get(ident)) mapaClientes.set(ident, nombre);
