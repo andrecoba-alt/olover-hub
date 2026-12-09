@@ -10,6 +10,9 @@ const TABS = [
   ['cartera', 'Cartera'],
 ];
 
+// Las facturas sin cotización solo se revisan desde que el estudio empezó a cotizar en el Hub
+const DESDE_HUB = '2026-12-09';
+
 const dias = (desde) => Math.max(0, Math.floor((Date.now() - new Date(desde).getTime()) / 86400000));
 const fechaCorta = (f) => (f ? new Date(f + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
@@ -85,7 +88,7 @@ export default function Facturacion() {
     (facts || []).forEach((f) => { if (!f.cliente_ident) return; n.set(f.cliente_ident, (n.get(f.cliente_ident) || 0) + 1); if (!ult.has(f.cliente_ident) || String(f.fecha) > String(ult.get(f.cliente_ident))) ult.set(f.cliente_ident, f.fecha); });
     return clientesSiigo.filter((c) => n.has(c.identificacion)).sort((a, b) => String(ult.get(b.identificacion)).localeCompare(String(ult.get(a.identificacion))));
   }, [facts, clientesSiigo]);
-  const sinCot = useMemo(() => (facts || []).filter((f) => !porFactura.has(f.id)), [facts, porFactura]);
+  const sinCot = useMemo(() => (facts || []).filter((f) => !porFactura.has(f.id) && String(f.fecha || '') >= DESDE_HUB), [facts, porFactura]);
   const cartera = useMemo(() => (facts || []).filter((f) => f.saldo > 0).sort((a, b) => String(a.vence || '9').localeCompare(String(b.vence || '9'))), [facts]);
   const hoy = hoyBogota();
   const vencida = cartera.filter((f) => f.vence && f.vence < hoy);
@@ -229,7 +232,7 @@ export default function Facturacion() {
       )}
 
       {!cargando && tab === 'sin' && (
-        <TablaFacturas filas={sinCot} vacio="Todas las facturas tienen cotización vinculada." nota="Facturas de Siigo que no están vinculadas a ninguna cotización. Algunas serán de antes del Hub; si no, revisa si falta la cotización." />
+        <TablaFacturas filas={sinCot} vacio="Todas las facturas tienen cotización vinculada." nota={`Facturas de Siigo desde el ${fechaCorta(DESDE_HUB)} que no están vinculadas a ninguna cotización. Las anteriores a esa fecha no se cuentan. Revisa si falta la cotización.`} />
       )}
       {!cargando && tab === 'cartera' && (
         <TablaFacturas filas={cartera} vacio="No hay cartera pendiente." mostrarVence hoy={hoy} />
