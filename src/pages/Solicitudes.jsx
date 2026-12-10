@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
 import { useAuth } from '../auth/AuthGate.jsx';
 import { ahoraBogota, diaCorto, festivo, hora12, primerHueco } from '../lib/fechas.js';
@@ -13,7 +13,7 @@ const ESTADOS = [
 const COT = {
   fee: { label: 'Dentro del fee', cls: 'fee', texto: 'Cabe en el fee del cliente: pasa directo al cronograma.' },
   ajuste: { label: 'Ajuste', cls: 'fee', texto: 'Es un ajuste de algo ya cotizado: pasa directo al cronograma.' },
-  nueva: { label: 'Necesita cotización', cls: 'nueva', texto: 'Nada se ejecuta sin cotización: la tarea queda en Pendiente, sin agendar, hasta que el cliente apruebe.' },
+  nueva: { label: 'Necesita cotización', cls: 'nueva', texto: 'Nada se ejecuta sin cotización: se crea sola la cotización en borrador y la tarea queda en Pendiente, sin agendar, hasta que el cliente apruebe.' },
 };
 const EQUIPO_AGENDA = { anim: 'animadores', dis: 'disenadores', prov: 'proveedores' };
 const PRIO = { P1: 'Urgente', P2: 'Esta semana', P3: 'Con espacio' };
@@ -208,6 +208,7 @@ function Revisar({ s, cat, onListo }) {
   const agendar = !necesitaCot && !!persona && !!slot;
   const avisoSlot = slot && (festivo(slot.fecha) ? `El ${diaCorto(slot.fecha)} es festivo (${festivo(slot.fecha)}).` : slot.hora + slot.horas > 18 ? 'Pasa de las 6:00 PM.' : '');
 
+  const navigate = useNavigate();
   const enviar = async () => {
     if (!prioridad) { setError('Confirma la prioridad antes de enviarla.'); return; }
     if (!titulo.trim()) { setError('Escribe el nombre de la tarea.'); return; }
@@ -235,7 +236,12 @@ function Revisar({ s, cat, onListo }) {
         asignar_a: persona?.nombre || null, tarea_id: tarea.id, revisada_por: perfil.email, revisada_at: new Date().toISOString(), actualizada: false,
       }).eq('id', s.id);
       if (e4) throw e4;
-      onListo(necesitaCot ? 'Quedó en Pendiente, esperando cotización.' : agendar ? `Agendada para ${persona.nombre}: ${diaCorto(slot.fecha)}, ${hora12(slot.hora)}.` : 'Quedó en Pendiente del cronograma.');
+      if (necesitaCot && perfil.esAdmin) {
+        // La base crea sola el borrador de la cotización: se abre para llenar los ítems.
+        const { data: cz } = await supabase.from('cotizaciones').select('id').eq('solicitud_id', s.id).limit(1).maybeSingle();
+        if (cz) { navigate(`/cotizaciones/${cz.id}`); return; }
+      }
+      onListo(necesitaCot ? 'Quedó en Pendiente y se creó la cotización en borrador para administración.' : agendar ? `Agendada para ${persona.nombre}: ${diaCorto(slot.fecha)}, ${hora12(slot.hora)}.` : 'Quedó en Pendiente del cronograma.');
     } catch (e) {
       setError('No se pudo guardar: ' + (e.message || e));
       setGuardando(false);
@@ -249,7 +255,7 @@ function Revisar({ s, cat, onListo }) {
     onListo('Solicitud descartada. Puedes devolverla desde Descartadas.');
   };
 
-  const etiquetaEnviar = necesitaCot ? 'Enviar a Pendiente (espera cotización)' : agendar ? `Enviar al cronograma de ${persona.nombre}` : 'Enviar a Pendiente';
+  const etiquetaEnviar = necesitaCot ? (perfil.esAdmin ? 'Enviar y abrir la cotización' : 'Enviar a Pendiente (espera cotización)') : agendar ? `Enviar al cronograma de ${persona.nombre}` : 'Enviar a Pendiente';
 
   return (
     <article className="sol-detail" aria-label="Revisar solicitud">
@@ -365,9 +371,14 @@ function Revisar({ s, cat, onListo }) {
 function Procesada({ s, onListo }) {
   const { perfil } = useAuth();
   const [trabajando, setTrabajando] = useState(false);
+  const [cotId, setCotId] = useState(null);
+  useEffect(() => {
+    if (s.estado !== 'cotizacion' || !perfil.esAdmin) return;
+    supabase.from('cotizaciones').select('id').eq('solicitud_id', s.id).limit(1).maybeSingle().then(({ data }) => setCotId(data?.id || null));
+  }, [s.id, s.estado, perfil.esAdmin]);
   const textos = {
     cronograma: s.asignar_a ? `Se creó la tarea y quedó agendada para ${s.asignar_a}.` : 'Se creó la tarea en Pendiente del cronograma.',
-    cotizacion: 'Se creó la tarea en Pendiente, sin agendar, hasta que el cliente apruebe la cotización.',
+    cotizacion: 'Se creó la tarea en Pendiente, sin agendar, y la cotización en borrador. La tarea se agenda cuando el cliente apruebe.',
     descartada: 'Descartada. No se creó ninguna tarea.',
   };
   const devolver = async () => {
@@ -385,8 +396,8 @@ function Procesada({ s, onListo }) {
       <div className="actions">
         {s.estado === 'descartada' && <button type="button" className="btn btn-light" onClick={devolver} disabled={trabajando}>Devolver a Por revisar</button>}
         {s.estado === 'cotizacion' && (perfil.esAdmin
-          ? <Link className="btn btn-dark" to={`/cotizaciones/nueva?solicitud=${s.id}`}>Crear cotización</Link>
-          : <span className="muted">Administración crea la cotización.</span>)}
+          ? <Link className="btn btn-dark" to={cotId ? `/cotizaciones/${cotId}` : `/cotizaciones/nueva?solicitud=${s.id}`}>{cotId ? 'Abrir cotización' : 'Crear cotización'}</Link>
+          : <span className="muted">La cotización quedó en borrador para administración.</span>)}
         {s.estado !== 'descartada' && <Link className="btn btn-light" to="/cronograma">Ver en el cronograma</Link>}
       </div>
     </article>

@@ -128,6 +128,9 @@ export function CotizacionEditor() {
         const solId = params.get('solicitud');
         let sol0 = null;
         if (solId) {
+          // Si la solicitud ya tiene su cotización (se crea sola), se abre esa en vez de hacer otra.
+          const { data: ya } = await supabase.from('cotizaciones').select('id').eq('solicitud_id', solId).limit(1).maybeSingle();
+          if (ya) { navigate(`/cotizaciones/${ya.id}`, { replace: true }); return; }
           const { data } = await supabase.from('solicitudes').select('id, titulo, asunto, cliente, remitente_nombre, remitente_email').eq('id', solId).single();
           if (data) {
             sol0 = data;
