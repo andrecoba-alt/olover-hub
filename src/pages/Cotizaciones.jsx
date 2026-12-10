@@ -109,6 +109,7 @@ export function CotizacionEditor() {
   const [sucio, setSucio] = useState(false);
   const [sol, setSol] = useState(null);
   const [envio, setEnvio] = useState(null); // formulario de envío; null = cerrado
+  const [nuevoCliente, setNuevoCliente] = useState(null); // nombre del cliente que se está agregando; null = cerrado
 
   useEffect(() => {
     let vivo = true;
@@ -164,6 +165,32 @@ export function CotizacionEditor() {
 
   const cambiarCot = (campo, valor) => { setCot((c) => ({ ...c, [campo]: valor })); setSucio(true); };
   const cambiarItem = (k, parche) => { setItems((arr) => arr.map((it) => (it.k === k ? { ...it, ...parche } : it))); setSucio(true); };
+
+  // Agrega un cliente a la lista (sirve en todo el Hub: cotizaciones, solicitudes y cronograma) y lo deja elegido.
+  const agregarCliente = async () => {
+    const nombre = (nuevoCliente || '').trim().replace(/\s+/g, ' ');
+    if (!nombre) return;
+    const ya = cat.clientes.find((c) => c.nombre.toLowerCase() === nombre.toLowerCase());
+    if (ya) { cambiarCot('cliente_id', ya.id); setNuevoCliente(null); setAviso(`${ya.nombre} ya estaba en la lista: quedó elegido.`); return; }
+    setError('');
+    const { data: todos } = await supabase.from('clientes').select('id, nombre, activo, posicion');
+    const inactivo = (todos || []).find((c) => c.nombre.toLowerCase() === nombre.toLowerCase());
+    let fila = null;
+    if (inactivo) {
+      const r = await supabase.from('clientes').update({ activo: true }).eq('id', inactivo.id).select('id, nombre').single();
+      if (r.error) { setError('No se pudo agregar el cliente: ' + r.error.message); return; }
+      fila = r.data;
+    } else {
+      const posicion = Math.max(0, ...(todos || []).map((c) => c.posicion || 0)) + 1;
+      const r = await supabase.from('clientes').insert({ nombre, posicion }).select('id, nombre').single();
+      if (r.error) { setError('No se pudo agregar el cliente: ' + r.error.message); return; }
+      fila = r.data;
+    }
+    setCat((c) => ({ ...c, clientes: [...c.clientes, fila] }));
+    cambiarCot('cliente_id', fila.id);
+    setNuevoCliente(null);
+    setAviso(`Cliente ${fila.nombre} agregado.`);
+  };
 
   const elegirServicio = (k, texto) => {
     const s = cat.servicios.find((x) => x.nombre.toLowerCase() === texto.trim().toLowerCase());
@@ -344,12 +371,25 @@ export function CotizacionEditor() {
           <label className="field">Nombre de la cotización
             <input value={cot.titulo} disabled={!editable && !nueva} onChange={(e) => cambiarCot('titulo', e.target.value)} placeholder="Ej.: 5 videos Ana Alzate" />
           </label>
-          <label className="field">Cliente
-            <select value={cot.cliente_id} disabled={!editable && !nueva} onChange={(e) => cambiarCot('cliente_id', e.target.value)}>
-              <option value="">— Sin cliente —</option>
-              {cat.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-            </select>
-          </label>
+          {nuevoCliente === null ? (
+            <label className="field">Cliente
+              <select value={cot.cliente_id} disabled={!editable && !nueva} onChange={(e) => (e.target.value === '__nuevo__' ? setNuevoCliente('') : cambiarCot('cliente_id', e.target.value))}>
+                <option value="">— Sin cliente —</option>
+                {cat.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                <option value="__nuevo__">+ Agregar cliente nuevo…</option>
+              </select>
+            </label>
+          ) : (
+            <div className="field">Cliente nuevo
+              <div className="cliente-nuevo">
+                <input autoFocus value={nuevoCliente} onChange={(e) => setNuevoCliente(e.target.value)} maxLength={80}
+                  placeholder="Nombre del cliente" aria-label="Nombre del cliente nuevo"
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); agregarCliente(); } if (e.key === 'Escape') setNuevoCliente(null); }} />
+                <button type="button" className="btn btn-dark btn-sm" onClick={agregarCliente} disabled={!nuevoCliente.trim() || guardando}>Agregar</button>
+                <button type="button" className="btn btn-light btn-sm" onClick={() => setNuevoCliente(null)}>Cancelar</button>
+              </div>
+            </div>
+          )}
           <label className="field">Atención (opcional)
             <input value={cot.atencion || ''} disabled={!editable && !nueva} onChange={(e) => cambiarCot('atencion', e.target.value)} placeholder="Nombre de quien la pidió" />
           </label>

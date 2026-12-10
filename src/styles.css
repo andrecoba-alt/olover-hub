@@ -447,3 +447,7 @@ button { cursor: pointer; }
 @media (max-width: 720px) { .cabecera-cot { grid-template-columns: 1fr; } }
 
 .stack { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+
+/* Cotizaciones: agregar cliente desde el formato */
+.cliente-nuevo { display: flex; gap: 6px; align-items: center; }
+.cliente-nuevo input { flex: 1; min-width: 0; }
