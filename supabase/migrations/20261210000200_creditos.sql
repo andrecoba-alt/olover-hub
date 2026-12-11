@@ -86,3 +86,7 @@ alter table public.paquetes add column if not exists presupuesto numeric(14,0);
 -- La cantidad es opcional: 0 = el servicio está en el menú del cliente, sin cantidad fija
 alter table public.paquete_items drop constraint if exists paquete_items_cantidad_check;
 alter table public.paquete_items add constraint paquete_items_cantidad_check check (cantidad >= 0);
+
+-- Descripción de cada servicio (para explicarlo al cliente); en el paquete se puede ajustar por cliente
+alter table public.servicios     add column if not exists descripcion text not null default '';
+alter table public.paquete_items add column if not exists descripcion text not null default '';

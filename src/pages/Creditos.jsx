@@ -171,6 +171,7 @@ function TarifasCreditos({ d, recargar }) {
         if ('horas' in p) parche.horas = Number(p.horas) || 0;
         if ('area' in p) parche.area = p.area;
         if ('en_paquetes' in p) parche.en_paquetes = p.en_paquetes;
+        if ('descripcion' in p) parche.descripcion = (p.descripcion || '').trim();
         const { error: e } = await supabase.from('servicios').update(parche).eq('id', id);
         if (e) throw e;
       }
@@ -206,7 +207,7 @@ function TarifasCreditos({ d, recargar }) {
         </div>
         <div className="tabla-wrap">
           <table className="tabla items tabla-creditos">
-            <thead><tr><th>Servicio</th><th className="num">Valor</th><th className="num">Créditos</th><th className="num">Horas equipo</th><th>Área</th><th>En paquetes</th></tr></thead>
+            <thead><tr><th>Servicio</th><th>Descripción para el cliente</th><th className="num">Valor</th><th className="num">Créditos</th><th className="num">Horas equipo</th><th>Área</th><th>En paquetes</th></tr></thead>
             <tbody>
               {visibles.map((s) => {
                 const auto = Number(s.valor) > 0 ? Math.max(1, Math.round(Number(s.valor) / vc)) : 0;
@@ -214,6 +215,7 @@ function TarifasCreditos({ d, recargar }) {
                 return (
                   <tr key={s.id} className={valorDe(s, 'en_paquetes') ? '' : 'apagada'}>
                     <td>{s.nombre}</td>
+                    <td><textarea rows={2} className="desc-input" aria-label={`Descripción de ${s.nombre}`} placeholder="Qué incluye, formatos, rondas de cambios…" value={valorDe(s, 'descripcion') ?? ''} onChange={(e) => editar(s.id, { descripcion: e.target.value })} /></td>
                     <td className="num">{cop(s.valor)}</td>
                     <td className="num"><input type="number" min="0" step="0.5" aria-label={`Créditos de ${s.nombre}`} placeholder={String(auto)} value={cr ?? ''} onChange={(e) => editar(s.id, { creditos: e.target.value })} /></td>
                     <td className="num"><input type="number" min="0" step="0.5" aria-label={`Horas de ${s.nombre}`} value={valorDe(s, 'horas') ?? ''} onChange={(e) => editar(s.id, { horas: e.target.value })} /></td>
@@ -376,7 +378,7 @@ export function PaqueteEditor() {
       }
       const { data: viejos } = nuevo ? { data: [] } : await supabase.from('paquete_items').select('id').eq('paquete_id', pid);
       const { error: ei } = await supabase.from('paquete_items').insert(validos.map((it, i) => ({
-        paquete_id: pid, posicion: i, servicio_id: it.servicio_id || null, concepto: it.concepto.trim(),
+        paquete_id: pid, posicion: i, servicio_id: it.servicio_id || null, concepto: it.concepto.trim(), descripcion: (it.descripcion || '').trim(),
         cantidad: Math.max(0, Number(it.cantidad) || 0), creditos_unidad: Number(it.creditos_unidad) || 0, horas_unidad: Number(it.horas_unidad) || 0, area: it.area || 'diseno',
       })));
       if (ei) throw ei;
@@ -401,7 +403,7 @@ export function PaqueteEditor() {
   const baseEq = porPresupuesto ? Math.max(0, restantes) : creditos; // lo que aún se puede pedir
   // Si ya escogiste piezas, las equivalencias usan solo esas (con los créditos de este paquete); si no, todo el catálogo.
   const elegidas = [];
-  validos.forEach((it) => { if (Number(it.creditos_unidad) > 0 && !elegidas.some((e) => e.s.nombre === it.concepto)) elegidas.push({ s: { id: it.k, nombre: it.concepto }, cr: Number(it.creditos_unidad) }); });
+  validos.forEach((it) => { if (Number(it.creditos_unidad) > 0 && !elegidas.some((e) => e.s.nombre === it.concepto)) elegidas.push({ s: { id: it.k, nombre: it.concepto, descripcion: it.descripcion || '' }, cr: Number(it.creditos_unidad) }); });
   const catalogo = elegidas.length ? elegidas : servicios.map((s) => ({ s, cr: creditosDe(s, vc) }));
   const equivalencias = catalogo.filter((x) => x.cr > 0 && x.cr <= baseEq).slice(0, 12);
   const conCantidad = validos.filter((it) => Number(it.cantidad) > 0);
@@ -409,7 +411,7 @@ export function PaqueteEditor() {
   const actualizarTarifas = () => {
     setItems((arr) => arr.map((it) => {
       const sv = servicios.find((x) => x.id === it.servicio_id);
-      return sv ? { ...it, creditos_unidad: creditosDe(sv, vc), horas_unidad: Number(sv.horas) || 0, area: sv.area || 'diseno' } : it;
+      return sv ? { ...it, creditos_unidad: creditosDe(sv, vc), horas_unidad: Number(sv.horas) || 0, area: sv.area || 'diseno', descripcion: sv.descripcion || it.descripcion || '' } : it;
     }));
     setSucio(true);
   };
@@ -501,7 +503,10 @@ export function PaqueteEditor() {
                   const cr = Number(it.creditos_unidad) || 0;
                   return (
                     <tr key={it.k}>
-                      <td>{it.concepto}</td>
+                      <td className="td-servicio">
+                        <b>{it.concepto}</b>
+                        <textarea rows={2} className="desc-input" aria-label={`Descripción de ${it.concepto}`} placeholder="Descripción para el cliente (opcional)" value={it.descripcion || ''} onChange={(e) => cambiarItem(it.k, { descripcion: e.target.value })} />
+                      </td>
                       <td className="num"><input type="number" min="0" step="0.5" aria-label={`Créditos de ${it.concepto}`} value={it.creditos_unidad} onChange={(e) => cambiarItem(it.k, { creditos_unidad: e.target.value })} /></td>
                       <td className="num">{cop(valorDe(cr))}</td>
                       {porPresupuesto && <td className="num">{cr > 0 ? `${miles(Math.floor(creditos / cr))}` : '—'}</td>}
@@ -542,7 +547,7 @@ export function PaqueteEditor() {
           aplicar={(elegidos) => {
             setItems((actual) => elegidos.map(({ s: sv, cr }) => {
               const ya = actual.find((it) => it.servicio_id === sv.id);
-              return ya ? { ...ya, creditos_unidad: cr } : { k: ++clave, servicio_id: sv.id, concepto: sv.nombre, cantidad: 0, creditos_unidad: cr, horas_unidad: Number(sv.horas) || 0, area: sv.area || 'diseno' };
+              return ya ? { ...ya, creditos_unidad: cr } : { k: ++clave, servicio_id: sv.id, concepto: sv.nombre, descripcion: sv.descripcion || '', cantidad: 0, creditos_unidad: cr, horas_unidad: Number(sv.horas) || 0, area: sv.area || 'diseno' };
             }).concat(actual.filter((it) => !it.servicio_id)));
             setSucio(true); setMenu(false);
           }}
@@ -621,7 +626,7 @@ export function PaqueteEditor() {
         {conCantidad.length > 0 && <h3>Piezas incluidas</h3>}
         {conCantidad.length > 0 && <table className="tabla">
           <thead><tr><th>Pieza</th><th className="num">Cantidad</th><th className="num">Créditos c/u</th><th className="num">Créditos</th><th className="num">Valor c/u</th><th className="num">Valor total</th></tr></thead>
-          <tbody>{conCantidad.map((it) => <tr key={it.k}><td>{it.concepto}</td><td className="num">{num1(it.cantidad)}</td><td className="num">{num1(it.creditos_unidad)}</td><td className="num">{num1(Number(it.cantidad) * Number(it.creditos_unidad))}</td><td className="num">{cop(valorDe(it.creditos_unidad))}</td><td className="num">{cop(valorDe(Number(it.cantidad) * Number(it.creditos_unidad)))}</td></tr>)}</tbody>
+          <tbody>{conCantidad.map((it) => <tr key={it.k}><td><b>{it.concepto}</b>{it.descripcion && <div className="hoja-desc">{it.descripcion}</div>}</td><td className="num">{num1(it.cantidad)}</td><td className="num">{num1(it.creditos_unidad)}</td><td className="num">{num1(Number(it.cantidad) * Number(it.creditos_unidad))}</td><td className="num">{cop(valorDe(it.creditos_unidad))}</td><td className="num">{cop(valorDe(Number(it.cantidad) * Number(it.creditos_unidad)))}</td></tr>)}</tbody>
         </table>}
         {porPresupuesto && restantes > 0 && <p style={{ margin: '8px 0 0' }}>Además de estas piezas, te quedan <b>{num1(restantes)} créditos</b> libres para lo que necesites.</p>}
         <dl className="hoja-tot" style={{ marginTop: 16 }}>
@@ -634,7 +639,7 @@ export function PaqueteEditor() {
             <p style={{ margin: '0 0 8px' }}>Los créditos se descuentan según la pieza que pidas. Como referencia, con {num1(creditos)} créditos puedes pedir:</p>
             <table className="tabla">
               <thead><tr><th>Pieza</th><th className="num">Créditos c/u</th><th className="num">Valor c/u</th><th className="num">Hasta</th></tr></thead>
-              <tbody>{eqHoja.map(({ s, cr }) => <tr key={s.id}><td>{s.nombre}</td><td className="num">{num1(cr)}</td><td className="num">{cop(valorDe(cr))}</td><td className="num">{miles(Math.floor(creditos / cr))}</td></tr>)}</tbody>
+              <tbody>{eqHoja.map(({ s, cr }) => <tr key={s.id}><td><b>{s.nombre}</b>{s.descripcion && <div className="hoja-desc">{s.descripcion}</div>}</td><td className="num">{num1(cr)}</td><td className="num">{cop(valorDe(cr))}</td><td className="num">{miles(Math.floor(creditos / cr))}</td></tr>)}</tbody>
             </table>
           </>
         )}
@@ -659,7 +664,7 @@ function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar, alCrear
     setCreando(true); setErrorNuevo('');
     const campos = {
       nombre, valor: nuevo.valor === '' || nuevo.valor === null ? Math.round(cr * vc) : Math.round(Number(nuevo.valor) || 0),
-      creditos: cr, horas: Number(nuevo.horas) || 0, area: nuevo.area, en_paquetes: true, activo: true,
+      creditos: cr, horas: Number(nuevo.horas) || 0, area: nuevo.area, en_paquetes: true, activo: true, descripcion: (nuevo.descripcion || '').trim(),
     };
     const { data: todos } = await supabase.from('servicios').select('id, nombre, posicion');
     const existe = (todos || []).find((x) => x.nombre.toLowerCase() === nombre.toLowerCase());
@@ -698,7 +703,7 @@ function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar, alCrear
                   const on = sv.id in sel;
                   return (
                     <div key={sv.id} className={'menu-fila' + (on ? ' on' : '')}>
-                      <label className="check"><input type="checkbox" checked={on} onChange={(e) => marcar(sv, e.target.checked)} /> {sv.nombre}</label>
+                      <label className="check menu-nombre"><input type="checkbox" checked={on} onChange={(e) => marcar(sv, e.target.checked)} /> <span>{sv.nombre}{sv.descripcion && <small>{sv.descripcion}</small>}</span></label>
                       {on ? (
                         <span className="menu-cr">
                           <input type="number" min="0" step="0.5" aria-label={`Créditos de ${sv.nombre}`} value={sel[sv.id]} onChange={(e) => setSel((m) => ({ ...m, [sv.id]: e.target.value }))} />
@@ -713,7 +718,7 @@ function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar, alCrear
           })}
         </div>
         {nuevo === null ? (
-          <button type="button" className="btn-dashed" onClick={() => { setNuevo({ nombre: buscar, creditos: '', area: 'diseno', horas: '', valor: '' }); setErrorNuevo(''); }}>+ Crear servicio nuevo</button>
+          <button type="button" className="btn-dashed" onClick={() => { setNuevo({ nombre: buscar, creditos: '', area: 'diseno', horas: '', valor: '', descripcion: '' }); setErrorNuevo(''); }}>+ Crear servicio nuevo</button>
         ) : (
           <div className="menu-nuevo">
             <h3 className="ini-sub">Servicio nuevo</h3>
@@ -728,6 +733,7 @@ function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar, alCrear
               <label className="field">Horas del equipo<input type="number" min="0" step="0.5" value={nuevo.horas} disabled={nuevo.area === 'externo'} onChange={(e) => setNuevo({ ...nuevo, horas: e.target.value })} placeholder="Ej.: 3" /></label>
               <label className="field">Valor en tarifas (opcional)<DineroInput value={nuevo.valor} placeholder={miles(Math.round((Number(nuevo.creditos) || 0) * vc))} onChange={(v) => setNuevo({ ...nuevo, valor: v })} /></label>
             </div>
+            <label className="field">Descripción para el cliente (opcional)<textarea rows={2} value={nuevo.descripcion} onChange={(e) => setNuevo({ ...nuevo, descripcion: e.target.value })} placeholder="Qué incluye, formatos, rondas de cambios…" /></label>
             <p className="muted">Queda guardado en tus tarifas: lo puedes usar en otros paquetes y en Cotizaciones. Si dejas vacío el valor, se usa créditos × {cop(vc)}.</p>
             {errorNuevo && <div className="alert" role="alert">{errorNuevo}</div>}
             <div className="row-inline">
