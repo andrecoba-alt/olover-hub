@@ -30,7 +30,7 @@ export const creditosDe = (s, valorCredito) => {
 
 async function cargarDatos() {
   const desde = new Date(Date.now() - SEMANAS * 7 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-  const [a, s, c, p, it, pe, ho] = await Promise.all([
+  const [a, s, c, p, it, pe, ho, pr] = await Promise.all([
     supabase.from('credito_ajustes').select('*').eq('id', 1).single(),
     supabase.from('servicios').select('*').order('posicion').order('nombre'),
     supabase.from('clientes').select('id, nombre').eq('activo', true).order('posicion'),
@@ -38,10 +38,11 @@ async function cargarDatos() {
     supabase.from('paquete_items').select('paquete_id, cantidad, horas_unidad, area'),
     supabase.from('personas').select('id, nombre, agenda_id').eq('activo', true),
     supabase.from('horarios').select('persona_id, horas, fecha, tareas!inner(eliminada_at)').gte('fecha', desde).lte('fecha', hoyBogota()).is('tareas.eliminada_at', null).limit(10000),
+    supabase.from('propuestas_creditos').select('*, clientes(nombre)').order('created_at', { ascending: false }),
   ]);
   const e = a.error || s.error || c.error || p.error || it.error || pe.error || ho.error;
   if (e) throw e;
-  return { ajustes: a.data, servicios: s.data, clientes: c.data, paquetes: p.data, items: it.data, personas: pe.data, horarios: ho.data };
+  return { ajustes: a.data, servicios: s.data, clientes: c.data, paquetes: p.data, items: it.data, personas: pe.data, horarios: ho.data, propuestas: pr.error ? [] : pr.data };
 }
 
 // Capacidad por área: horas al mes disponibles, ya agendadas (ritmo actual) y comprometidas en paquetes activos.
@@ -101,7 +102,12 @@ export default function Creditos() {
           <h1>Créditos</h1>
           <p>Vende paquetes de créditos que el cliente va descontando. Cada servicio vale unos créditos y consume horas del equipo, así sabes hasta dónde ofrecer.</p>
         </div>
-        {tab === 'paquetes' && <Link className="btn btn-dark" to="/creditos/nuevo"><span style={{ color: 'var(--lime)' }}>+</span> Nuevo paquete</Link>}
+        {tab === 'paquetes' && (
+          <div className="row-inline wrap">
+            <Link className="btn btn-light" to="/creditos/nuevo">+ Paquete suelto</Link>
+            <Link className="btn btn-dark" to="/creditos/propuesta/nueva"><span style={{ color: 'var(--lime)' }}>+</span> Nueva propuesta</Link>
+          </div>
+        )}
       </header>
       <div role="tablist" aria-label="Sección" className="seg">
         {[['paquetes', 'Paquetes'], ['tarifas', 'Tarifas en créditos'], ['capacidad', 'Capacidad del equipo']].map(([id, label]) => (
@@ -118,10 +124,35 @@ export default function Creditos() {
 }
 
 function ListaPaquetes({ d }) {
-  if (!d.paquetes.length) {
-    return <div className="empty">Aún no hay paquetes. Crea el primero con <b>Nuevo paquete</b>: eliges las piezas a las que tiene derecho el cliente y el Hub calcula créditos, precio y capacidad.</div>;
+  const conteo = (pid) => d.paquetes.filter((x) => x.propuesta_id === pid).length;
+  const propuestas = d.propuestas?.length ? (
+    <>
+      <h3 className="ini-sub">Propuestas</h3>
+      <div className="tabla-wrap">
+        <table className="tabla">
+          <thead><tr><th>Propuesta</th><th>Cliente</th><th className="num">Opciones</th><th>Fecha</th></tr></thead>
+          <tbody>
+            {d.propuestas.map((pr) => (
+              <tr key={pr.id}>
+                <td><Link to={`/creditos/propuesta/${pr.id}`}><b>{pr.titulo || 'Propuesta de planes'}</b></Link></td>
+                <td>{pr.clientes?.nombre || <span className="muted">—</span>}</td>
+                <td className="num">{conteo(pr.id)}</td>
+                <td>{fechaLarga(pr.fecha)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3 className="ini-sub">Paquetes</h3>
+    </>
+  ) : null;
+  if (!d.paquetes.length && !d.propuestas?.length) {
+    return <div className="empty">Aún no hay propuestas ni paquetes. Crea una <b>Nueva propuesta</b> para ofrecerle al cliente varias opciones de paquete en un PDF comparativo.</div>;
   }
+  if (!d.paquetes.length) return propuestas;
   return (
+    <>
+    {propuestas}
     <div className="tabla-wrap">
       <table className="tabla">
         <thead><tr><th>Paquete</th><th>Cliente</th><th className="num">Créditos</th><th className="num">Vigencia</th><th className="num">Precio (sin IVA)</th><th>Estado</th></tr></thead>
@@ -139,6 +170,7 @@ function ListaPaquetes({ d }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
@@ -422,7 +454,7 @@ export function PaqueteEditor() {
     <>
       <header className="page-head no-print">
         <div>
-          <span className="eyebrow"><Link to="/creditos">← Créditos</Link></span>
+          <span className="eyebrow">{pq.propuesta_id ? <Link to={`/creditos/propuesta/${pq.propuesta_id}`}>← Volver a la propuesta</Link> : <Link to="/creditos">← Créditos</Link>}</span>
           <h1>{nuevo ? 'Nuevo paquete' : pq.nombre || 'Paquete'}</h1>
           <p>Escribe el valor de la propuesta para ver cuántos créditos le alcanzan, o elige las piezas y el precio sale solo. Todo se actualiza al momento.</p>
         </div>
@@ -750,5 +782,233 @@ function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar, alCrear
         </div>
       </div>
     </div>
+  );
+}
+
+// ---- Propuesta: varias opciones de paquete para un cliente, con PDF comparativo -------------
+
+export function PropuestaEditor() {
+  const { id } = useParams();
+  const nueva = id === 'nueva';
+  const navigate = useNavigate();
+  const [p, setP] = useState(null);
+  const [opciones, setOpciones] = useState([]);
+  const [sueltos, setSueltos] = useState([]);
+  const [clientes, setClientes] = useState([]);
+  const [ajCred, setAjCred] = useState(null);
+  const [error, setError] = useState('');
+  const [aviso, setAviso] = useState('');
+  const [trabajando, setTrabajando] = useState(false);
+  const [sucio, setSucio] = useState(false);
+
+  const cargar = async () => {
+    try {
+      const [c, a] = await Promise.all([
+        supabase.from('clientes').select('id, nombre').eq('activo', true).order('posicion'),
+        supabase.from('credito_ajustes').select('*').eq('id', 1).single(),
+      ]);
+      setClientes(c.data || []); setAjCred(a.data);
+      if (nueva) { setP({ titulo: '', cliente_id: '', atencion: '', fecha: hoyBogota(), notas: '', recomendado: null }); return; }
+      const { data, error: e } = await supabase.from('propuestas_creditos').select('*').eq('id', id).single();
+      if (e) throw new Error('No encontré esta propuesta.');
+      const { data: pqs } = await supabase.from('paquetes').select('*, paquete_items(*)').eq('propuesta_id', id).order('orden').order('created_at');
+      const { data: libres } = await supabase.from('paquetes').select('id, nombre, clientes(nombre)').is('propuesta_id', null).order('created_at', { ascending: false });
+      setP({ ...data, cliente_id: data.cliente_id || '' });
+      setOpciones((pqs || []).map((x) => ({ ...x, items: (x.paquete_items || []).sort((a1, b1) => a1.posicion - b1.posicion) })));
+      setSueltos(libres || []);
+    } catch (e) { setError(e.message || String(e)); }
+  };
+  useEffect(() => { cargar(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!aviso) return undefined; const t = setTimeout(() => setAviso(''), 3500); return () => clearTimeout(t); }, [aviso]);
+
+  if (error && !p) return <div className="empty">{error}</div>;
+  if (!p) return <div className="empty">Cargando…</div>;
+  const cambiar = (campo, valor) => { setP((x) => ({ ...x, [campo]: valor })); setSucio(true); };
+  const cliente = clientes.find((c) => c.id === p.cliente_id)?.nombre || '';
+
+  const guardar = async () => {
+    setTrabajando(true); setError('');
+    const campos = { titulo: p.titulo.trim(), cliente_id: p.cliente_id || null, atencion: p.atencion.trim(), fecha: p.fecha || hoyBogota(), notas: p.notas, recomendado: p.recomendado || null };
+    const r = nueva
+      ? await supabase.from('propuestas_creditos').insert(campos).select('id').single()
+      : await supabase.from('propuestas_creditos').update(campos).eq('id', id).select('id').single();
+    setTrabajando(false);
+    if (r.error) { setError('No se pudo guardar: ' + r.error.message); return null; }
+    setSucio(false);
+    if (nueva) navigate(`/creditos/propuesta/${r.data.id}`, { replace: true });
+    else setAviso('Propuesta guardada.');
+    return r.data.id;
+  };
+
+  const agregarOpcion = async () => {
+    if (sucio && !(await guardar())) return;
+    setTrabajando(true);
+    const r = await supabase.from('paquetes').insert({
+      nombre: `Opción ${opciones.length + 1}`, cliente_id: p.cliente_id || null, propuesta_id: id, orden: opciones.length,
+      valor_credito: Number(ajCred?.valor_credito) || 10000, meses: 12, inicio: null,
+    }).select('id').single();
+    setTrabajando(false);
+    if (r.error) { setError('No se pudo agregar la opción: ' + r.error.message); return; }
+    navigate(`/creditos/${r.data.id}`);
+  };
+
+  const duplicar = async (o) => {
+    setTrabajando(true);
+    const { id: _id, paquete_items: _pi, items, clientes: _c, created_at: _ca, updated_at: _ua, ...resto } = o;
+    const r = await supabase.from('paquetes').insert({ ...resto, nombre: `${o.nombre} (copia)`, estado: 'borrador', orden: opciones.length }).select('id').single();
+    if (!r.error && items.length) {
+      await supabase.from('paquete_items').insert(items.map(({ id: _i, paquete_id: _p, ...it }) => ({ ...it, paquete_id: r.data.id })));
+    }
+    setTrabajando(false);
+    if (r.error) { setError('No se pudo duplicar: ' + r.error.message); return; }
+    setAviso('Opción duplicada: ajústala para armar otro nivel.');
+    cargar();
+  };
+
+  const mover = async (i, paso) => {
+    const lista = [...opciones];
+    const j = i + paso;
+    if (j < 0 || j >= lista.length) return;
+    [lista[i], lista[j]] = [lista[j], lista[i]];
+    setOpciones(lista);
+    await Promise.all(lista.map((o, k) => supabase.from('paquetes').update({ orden: k }).eq('id', o.id)));
+  };
+
+  const quitar = async (o) => {
+    await supabase.from('paquetes').update({ propuesta_id: null }).eq('id', o.id);
+    if (p.recomendado === o.id) await supabase.from('propuestas_creditos').update({ recomendado: null }).eq('id', id);
+    setAviso(`${o.nombre} salió de la propuesta (sigue en Paquetes).`);
+    cargar();
+  };
+
+  const sumarExistente = async (pid) => {
+    if (!pid) return;
+    await supabase.from('paquetes').update({ propuesta_id: id, orden: opciones.length }).eq('id', pid);
+    cargar();
+  };
+
+  const marcarRecomendado = async (oid) => {
+    const valor = p.recomendado === oid ? null : oid;
+    setP((x) => ({ ...x, recomendado: valor }));
+    await supabase.from('propuestas_creditos').update({ recomendado: valor }).eq('id', id);
+  };
+
+  const armarPdf = async () => {
+    const [{ generarPropuestaCreditosPdf }, { cargarLogo, cargarMarca }, aj] = await Promise.all([
+      import('../lib/propuestaCreditosPdf.js'), import('../lib/cotizacionPdf.js'),
+      supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
+    ]);
+    const [logo, marca] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null)]);
+    return generarPropuestaCreditosPdf({ propuesta: p, paquetes: opciones, clienteNombre: cliente, ajustes: aj.data || {}, logo, marca });
+  };
+  const verPdf = async () => {
+    setTrabajando(true);
+    try { const d = await armarPdf(); window.open(URL.createObjectURL(d.output('blob')), '_blank'); } catch (e) { setError('No se pudo armar el PDF: ' + (e.message || e)); }
+    setTrabajando(false);
+  };
+  const descargarPdf = async () => {
+    setTrabajando(true);
+    try {
+      const [d, { nombreArchivoPropuesta }] = await Promise.all([armarPdf(), import('../lib/propuestaCreditosPdf.js')]);
+      d.save(nombreArchivoPropuesta(p, cliente));
+    } catch (e) { setError('No se pudo armar el PDF: ' + (e.message || e)); }
+    setTrabajando(false);
+  };
+
+  const borrar = async () => {
+    if (!nueva) {
+      await supabase.from('paquetes').update({ propuesta_id: null }).eq('propuesta_id', id);
+      await supabase.from('propuestas_creditos').delete().eq('id', id);
+    }
+    navigate('/creditos');
+  };
+
+  const sinPdf = nueva || sucio || !opciones.length;
+  const ivaTxt = (precio) => cop(Math.round(Number(precio) * 1.19));
+
+  return (
+    <>
+      <header className="page-head">
+        <div>
+          <span className="eyebrow"><Link to="/creditos">← Créditos</Link></span>
+          <h1>{nueva ? 'Nueva propuesta' : p.titulo || 'Propuesta de planes'}</h1>
+          <p>Arma varias opciones de paquete para el cliente. El PDF las muestra lado a lado, con el precio debajo de cada una.</p>
+        </div>
+        <div className="row-inline wrap">
+          <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={verPdf} title={sinPdf ? 'Guarda y agrega opciones primero' : ''}>Ver PDF</button>
+          <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={descargarPdf}>Descargar PDF</button>
+          <button type="button" className="btn btn-dark" disabled={trabajando} onClick={guardar}>Guardar</button>
+        </div>
+      </header>
+      {error && <div className="alert" role="alert">{error}</div>}
+
+      <section className="block">
+        <div className="grid3 cabecera-pq">
+          <label className="field">Proyecto<input value={p.titulo} onChange={(e) => cambiar('titulo', e.target.value)} placeholder="Ej.: Planes de contenido 2027" /></label>
+          <label className="field">Cliente
+            <select value={p.cliente_id} onChange={(e) => cambiar('cliente_id', e.target.value)}>
+              <option value="">— Sin cliente —</option>
+              {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+            </select>
+          </label>
+          <label className="field">Atención<input value={p.atencion} onChange={(e) => cambiar('atencion', e.target.value)} placeholder="Persona del cliente" /></label>
+          <label className="field">Fecha<input type="date" value={p.fecha || ''} onChange={(e) => cambiar('fecha', e.target.value)} /></label>
+        </div>
+        <label className="field">Notas para el cliente (salen en el PDF)<textarea rows={2} value={p.notas} onChange={(e) => cambiar('notas', e.target.value)} placeholder="Ej.: Los créditos no usados no se acumulan al siguiente periodo." /></label>
+      </section>
+
+      <section className="block">
+        <div className="row-inline between wrap">
+          <h3>Opciones de la propuesta</h3>
+          <div className="row-inline wrap">
+            {!nueva && sueltos.length > 0 && (
+              <select aria-label="Agregar un paquete que ya existe" value="" onChange={(e) => sumarExistente(e.target.value)}>
+                <option value="">+ Agregar un paquete existente…</option>
+                {sueltos.map((x) => <option key={x.id} value={x.id}>{x.nombre || 'Sin nombre'}{x.clientes?.nombre ? ` · ${x.clientes.nombre}` : ''}</option>)}
+              </select>
+            )}
+            <button type="button" className="btn btn-dark btn-sm" disabled={trabajando || nueva} onClick={agregarOpcion} title={nueva ? 'Guarda primero la propuesta' : ''}>+ Nueva opción</button>
+          </div>
+        </div>
+        {nueva && <p className="muted">Guarda la propuesta para empezar a agregar opciones.</p>}
+        {!nueva && !opciones.length && <div className="empty">Aún no hay opciones. Crea la primera con <b>+ Nueva opción</b>; luego usa <b>Duplicar</b> para armar los otros niveles más rápido.</div>}
+        {opciones.length > 0 && (
+          <div className="tabla-wrap">
+            <table className="tabla">
+              <thead><tr><th>Orden</th><th>Opción</th><th className="num">Servicios</th><th className="num">Créditos</th><th className="num">Vigencia</th><th className="num">Valor (sin IVA)</th><th className="num">Total con IVA</th><th>Recomendada</th><th aria-label="Acciones" /></tr></thead>
+              <tbody>
+                {opciones.map((o, i) => (
+                  <tr key={o.id}>
+                    <td>
+                      <button type="button" className="icon-btn" aria-label={`Subir ${o.nombre}`} disabled={i === 0} onClick={() => mover(i, -1)}>↑</button>
+                      <button type="button" className="icon-btn" aria-label={`Bajar ${o.nombre}`} disabled={i === opciones.length - 1} onClick={() => mover(i, 1)}>↓</button>
+                    </td>
+                    <td><Link to={`/creditos/${o.id}`}><b>{o.nombre || 'Sin nombre'}</b></Link></td>
+                    <td className="num">{o.items.length}</td>
+                    <td className="num">{num1(o.creditos)}</td>
+                    <td className="num">{o.meses} {o.meses === 1 ? 'mes' : 'meses'}</td>
+                    <td className="num">{cop(o.precio)}</td>
+                    <td className="num">{ivaTxt(o.precio)}</td>
+                    <td><input type="radio" name="recomendada" aria-label={`Recomendar ${o.nombre}`} checked={p.recomendado === o.id} onClick={() => marcarRecomendado(o.id)} readOnly /></td>
+                    <td className="row-inline">
+                      <Link className="btn btn-light btn-sm" to={`/creditos/${o.id}`}>Editar</Link>
+                      <button type="button" className="btn btn-light btn-sm" disabled={trabajando} onClick={() => duplicar(o)}>Duplicar</button>
+                      <button type="button" className="icon-btn danger" aria-label={`Quitar ${o.nombre} de la propuesta`} onClick={() => quitar(o)}>×</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="muted">La opción recomendada sale destacada en verde en el PDF. Haz clic otra vez en el círculo para quitar la recomendación.</p>
+      </section>
+
+      <div className="actions">
+        <span style={{ flex: 1 }} />
+        <button type="button" className="btn btn-light danger-txt" disabled={trabajando} onClick={borrar}>{nueva ? 'Cancelar' : 'Borrar propuesta'}</button>
+      </div>
+      {aviso && <div className="toast" role="status">{aviso}</div>}
+    </>
   );
 }
