@@ -423,6 +423,18 @@ export function PaqueteEditor() {
     } catch (e) { setError('No se pudo guardar: ' + (e.message || e)); } finally { setGuardando(false); }
   };
 
+  // Paquete suelto → propuesta con este paquete como primera opción, para sumar otros planes y compararlos.
+  const compararPlanes = async () => {
+    if (sucio) await guardar();
+    setGuardando(true); setError('');
+    const r = await supabase.from('propuestas_creditos').insert({ titulo: pq.nombre.trim(), cliente_id: pq.cliente_id || null }).select('id').single();
+    if (r.error) { setGuardando(false); setError('No se pudo crear la propuesta: ' + r.error.message); return; }
+    const u = await supabase.from('paquetes').update({ propuesta_id: r.data.id, orden: 0 }).eq('id', id);
+    setGuardando(false);
+    if (u.error) { setError('No se pudo agregar el paquete a la propuesta: ' + u.error.message); return; }
+    navigate(`/creditos/propuesta/${r.data.id}`);
+  };
+
   const borrar = async () => {
     if (nuevo) { navigate('/creditos'); return; }
     setGuardando(true);
@@ -460,6 +472,8 @@ export function PaqueteEditor() {
         </div>
         <div className="row-inline wrap">
           {!nuevo && <span className={'chip est-pq-' + pq.estado}>{ETIQUETA[pq.estado]}</span>}
+          {!nuevo && !pq.propuesta_id && <button type="button" className="btn btn-light" disabled={guardando} onClick={compararPlanes}>+ Agregar otro plan para comparar</button>}
+          {!nuevo && pq.propuesta_id && <Link className="btn btn-light" to={`/creditos/propuesta/${pq.propuesta_id}`}>Ver propuesta y PDF comparativo</Link>}
           <button type="button" className="btn btn-light" onClick={() => window.print()} disabled={nuevo || sucio} title={nuevo || sucio ? 'Guarda primero' : ''}>Imprimir / PDF para el cliente</button>
           <button type="button" className="btn btn-dark" disabled={guardando} onClick={() => guardar()}>{guardando ? 'Guardando…' : 'Guardar'}</button>
         </div>
