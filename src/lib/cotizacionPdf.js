@@ -7,6 +7,7 @@ const LIME = [186, 219, 28];
 const GRIS = [95, 95, 102];
 const LINEA = [226, 226, 230];
 const SUAVE = [245, 245, 247];
+const CELESTE = [229, 242, 251]; // fondo del ejemplo de créditos
 const AZUL = [21, 101, 192];
 
 const W = 210;
@@ -163,7 +164,8 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
   }
   fila('Subtotal', cop(t.subtotal));
   fila(`IVA (${Math.round(Number(cot.iva) * 100)} %)`, cop(t.ivaValor));
-  y += 14; // más aire debajo del IVA
+  const conCreditos = !!(creditos && creditos.total > 0);
+  y += conCreditos ? 9.3 : 14; // más aire debajo del IVA
   const altoCaja = 11;
   const yCaja = y - 4;
   rell(NAVY); doc.roundedRect(xL - 4, yCaja, DER - xL + 4, altoCaja, 2.2, 2.2, 'F');
@@ -175,30 +177,30 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
   texto(cop(t.total), DER - 3, yCaja + 7.3, { align: 'right' });
   let finTotales = yCaja + altoCaja;
 
-  // Créditos que compra el cliente, debajo del total (con la OLOcoin)
-  if (creditos && creditos.total > 0) {
-    const yC = finTotales + 4;
-    const coinH = 12.5;
-    const xTxt = DER - 3;
+  // Créditos que compra el cliente: OLOcoin a la izquierda, en la misma línea del total
+  if (conCreditos) {
+    const coinH = 18.7;
+    const yCoin = yCaja - 5.6;
     if (olocoin) {
       const cw = coinH * doc.getImageProperties(olocoin).width / doc.getImageProperties(olocoin).height;
-      doc.addImage(olocoin, 'PNG', xL - 3, yC, cw, coinH);
+      doc.addImage(olocoin, 'PNG', M + 2.3, yCoin, cw, coinH);
     }
+    const xTxt = M + 25.4;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); fijar(GRIS); doc.setCharSpace(0.4);
-    texto('CRÉDITOS QUE COMPRAS', xTxt, yC + 3.6, { align: 'right' }); doc.setCharSpace(0);
+    texto('CRÉDITOS QUE COMPRAS', xTxt, yCaja - 0.4); doc.setCharSpace(0);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(17); fijar(NAVY);
-    texto(`${creditos.total.toLocaleString('es-CO', { maximumFractionDigits: 1 })} créditos`, xTxt, yC + 10.2, { align: 'right' });
-    if (creditos.detalle) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); fijar(GRIS); texto(creditos.detalle, xTxt, yC + 14.6, { align: 'right' }); }
-    finTotales = yC + 16;
+    texto(`${creditos.total.toLocaleString('es-CO', { maximumFractionDigits: 1 })} créditos`, xTxt, yCaja + 6.0);
+    if (creditos.detalle) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); fijar(GRIS); texto(creditos.detalle, xTxt, yCaja + 10.2); }
+    finTotales = Math.max(finTotales, yCoin + coinH);
   }
 
   // Marca de agua OLO (azul muy claro) a la izquierda de los totales, apoyada en la base de la caja del total
-  if (marca) {
+  if (marca && !conCreditos) {
     const mw = 86.4;
     const mh = mw * doc.getImageProperties(marca).height / doc.getImageProperties(marca).width;
     doc.addImage(marca, 'PNG', M - 1, Math.max(yTotales - 4, finTotales - 1.3 - mh), mw, mh);
   }
-  y = finTotales + 9;
+  y = finTotales + (conCreditos ? 20.2 : 9);
 
   // ---------- Notas y condiciones ----------
   const bloque = (titulo, cuerpo, alPie = false) => {
@@ -214,12 +216,13 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
   };
   // Ejemplo de lo que el cliente puede obtener con sus créditos (líneas con puntos guía)
   if (ejemplo && ejemplo.length) {
-    const altoEj = 14 + ejemplo.length * 6.4;
+    const altoCaja2 = 7.9 + ejemplo.length * 6.4;
+    const altoEj = 4.3 + altoCaja2 + 16.7;
     if (y + altoEj > PIE - 30) { doc.addPage(); y = 20; }
     etiqueta('Ejemplo de lo que puedes obtener con tus créditos', M, y);
-    y += 3;
-    rell(SUAVE); doc.roundedRect(M, y, DER - M, altoEj - 6, 2.5, 2.5, 'F');
-    let yy = y + 7.5;
+    y += 4.3;
+    rell(CELESTE); doc.roundedRect(M, y, DER - M, altoCaja2, 2.5, 2.5, 'F');
+    let yy = y + 4.9;
     ejemplo.forEach((e) => {
       const xNum = M + 6;
       doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); fijar(NAVY);
@@ -238,7 +241,7 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
       if (x2 > x1) { doc.setLineDashPattern([0.9, 0.9], 0); trazo(AZUL); doc.setLineWidth(0.25); doc.line(x1, yy - 0.6, x2, yy - 0.6); doc.setLineDashPattern([], 0); }
       yy += 6.4;
     });
-    y += altoEj;
+    y += altoCaja2 + 16.7;
   }
   if (cot.notas && cot.notas.trim()) bloque('Notas', cot.notas.trim());
   const condiciones = [ajustes.condiciones, `Esta ${etiquetaDoc.toLowerCase()} tiene una validez de ${ajustes.validez_dias} días calendario desde su fecha de emisión.`].filter(Boolean).join(' ');
