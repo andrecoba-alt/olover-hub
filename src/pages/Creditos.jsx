@@ -1014,20 +1014,20 @@ export function PropuestaEditor() {
     setTrabajando(false);
   };
 
-  // Comparativo + la hoja de cada plan, en un solo PDF
+  // La hoja de cada plan en un solo PDF, del precio más bajo al más alto (sin el comparativo, por ahora)
   const descargarTodo = async () => {
     setTrabajando(true); setError('');
     try {
-      const [comparativo, { generarPlanCreditosPdf, unirPdfs }, { cargarLogo, cargarMarca, cargarOlocoin }, { nombreArchivoPropuesta }, aj] = await Promise.all([
-        armarPdf(), import('../lib/planCreditosPdf.js'), import('../lib/cotizacionPdf.js'), import('../lib/propuestaCreditosPdf.js'),
+      const [{ generarPlanCreditosPdf, unirPdfs }, { cargarLogo, cargarMarca, cargarOlocoin }, { nombreArchivoPropuesta }, aj] = await Promise.all([
+        import('../lib/planCreditosPdf.js'), import('../lib/cotizacionPdf.js'), import('../lib/propuestaCreditosPdf.js'),
         supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
       ]);
       const [logo, marca, olocoin] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null), cargarOlocoin().catch(() => null)]);
-      const hojas = opciones.map((o) => generarPlanCreditosPdf({ pq: o, items: o.items, cliente, ajCot: aj.data || {}, logo, marca, olocoin }).doc);
-      const blob = await unirPdfs([comparativo, ...hojas], p.titulo || 'Propuesta de planes');
+      const hojas = [...opciones].sort((a1, b1) => (Number(a1.precio) || 0) - (Number(b1.precio) || 0)).map((o) => generarPlanCreditosPdf({ pq: o, items: o.items, cliente, ajCot: aj.data || {}, logo, marca, olocoin }).doc);
+      const blob = await unirPdfs(hojas, p.titulo || 'Propuesta de planes');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = nombreArchivoPropuesta(p, cliente).replace(/\.pdf$/i, '') + ' completa.pdf';
+      a.download = nombreArchivoPropuesta(p, cliente).replace(/\.pdf$/i, '') + ' planes.pdf';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     } catch (e) { setError('No se pudo armar el PDF: ' + (e.message || e)); }
@@ -1056,7 +1056,7 @@ export function PropuestaEditor() {
         <div className="row-inline wrap">
           <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={verPdf} title={sinPdf ? 'Guarda y agrega opciones primero' : ''}>Ver PDF</button>
           <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={descargarPdf}>Descargar PDF</button>
-          <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={descargarTodo} title={sinPdf ? 'Guarda y agrega opciones primero' : 'El comparativo y la hoja de cada plan en un solo PDF'}>{trabajando ? 'Armando…' : 'Descargar todo en un PDF'}</button>
+          <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={descargarTodo} title={sinPdf ? 'Guarda y agrega opciones primero' : 'La hoja de cada plan en un solo PDF, del más económico al más costoso'}>{trabajando ? 'Armando…' : 'Descargar los planes en un PDF'}</button>
           <button type="button" className="btn btn-dark" disabled={trabajando} onClick={guardar}>Guardar</button>
         </div>
       </header>
