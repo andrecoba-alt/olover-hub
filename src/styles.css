@@ -489,3 +489,4 @@ button { cursor: pointer; }
 .presupuesto-res small { font-size: 12px; font-weight: 600; color: var(--muted); }
 .presupuesto-res b { font-size: 26px; letter-spacing: -0.02em; }
 .presupuesto-res .neg { background: #FCE3D9; } .presupuesto-res .neg b { color: #A2330C; }
+.tabla tfoot .fila-total td { font-weight: 700; background: var(--soft); border-top: 1px solid var(--line-2); }

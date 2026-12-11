@@ -321,6 +321,8 @@ export function PaqueteEditor() {
   const restantes = creditos - creditosPiezas;
   const lista = Math.round(creditos * vc);
   const precio = porPresupuesto ? Math.round(presupuesto) : Math.round(lista * (1 - desc));
+  const valorCreditoReal = creditos > 0 ? precio / creditos : vc * (1 - desc); // lo que le sale cada crédito al cliente
+  const valorDe = (cr) => Math.round(Number(cr) * valorCreditoReal);
   const horasMes = useMemo(() => {
     const out = {};
     validos.forEach((it) => { if (it.area !== 'externo') out[it.area] = (out[it.area] || 0) + (Number(it.cantidad) * Number(it.horas_unidad)) / (Number(pq?.meses) || 12); });
@@ -486,7 +488,7 @@ export function PaqueteEditor() {
         </div>
         <div className="tabla-wrap">
           <table className="tabla items tabla-pq">
-            <thead><tr><th>Pieza</th><th className="num">Cantidad</th><th className="num">Créditos c/u</th><th className="num">Créditos</th><th className="num">Horas equipo</th><th aria-label="Quitar" /></tr></thead>
+            <thead><tr><th>Pieza</th><th className="num">Cantidad</th><th className="num">Créditos c/u</th><th className="num">Créditos</th><th className="num">Valor c/u</th><th className="num">Valor total</th><th className="num">Horas equipo</th><th aria-label="Quitar" /></tr></thead>
             <tbody>
               {items.map((it) => (
                 <tr key={it.k}>
@@ -502,11 +504,26 @@ export function PaqueteEditor() {
                   <td className="num"><input type="number" min="0.5" step="0.5" aria-label="Cantidad" value={it.cantidad} onChange={(e) => cambiarItem(it.k, { cantidad: e.target.value })} /></td>
                   <td className="num"><input type="number" min="0" step="0.5" aria-label="Créditos por pieza" value={it.creditos_unidad} onChange={(e) => cambiarItem(it.k, { creditos_unidad: e.target.value })} /></td>
                   <td className="num"><b>{num1(Number(it.cantidad) * Number(it.creditos_unidad))}</b></td>
+                  <td className="num">{cop(valorDe(it.creditos_unidad))}</td>
+                  <td className="num"><b>{cop(valorDe(Number(it.cantidad) * Number(it.creditos_unidad)))}</b></td>
                   <td className="num">{it.area === 'externo' ? <span className="muted">externo</span> : `${num1(Number(it.cantidad) * Number(it.horas_unidad))} h`}</td>
                   <td><button type="button" className="icon-btn danger" aria-label="Quitar pieza" onClick={() => { setItems((a) => (a.length > 1 ? a.filter((x) => x.k !== it.k) : [filaVacia()])); setSucio(true); }}>×</button></td>
                 </tr>
               ))}
             </tbody>
+            {validos.length > 0 && (
+              <tfoot>
+                <tr className="fila-total">
+                  <td>Total de las piezas</td>
+                  <td className="num">{num1(validos.reduce((t, it) => t + Number(it.cantidad), 0))}</td>
+                  <td />
+                  <td className="num">{num1(creditosPiezas)}</td>
+                  <td />
+                  <td className="num">{cop(valorDe(creditosPiezas))}</td>
+                  <td colSpan={2} />
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
         <button type="button" className="btn-dashed" onClick={() => setItems((a) => [...a, filaVacia()])}>+ Agregar pieza</button>
@@ -583,8 +600,8 @@ export function PaqueteEditor() {
         </p>
         {validos.length > 0 && <h3>Piezas incluidas</h3>}
         {validos.length > 0 && <table className="tabla">
-          <thead><tr><th>Pieza</th><th className="num">Cantidad</th><th className="num">Créditos</th></tr></thead>
-          <tbody>{validos.map((it) => <tr key={it.k}><td>{it.concepto}</td><td className="num">{num1(it.cantidad)}</td><td className="num">{num1(Number(it.cantidad) * Number(it.creditos_unidad))}</td></tr>)}</tbody>
+          <thead><tr><th>Pieza</th><th className="num">Cantidad</th><th className="num">Créditos c/u</th><th className="num">Créditos</th><th className="num">Valor c/u</th><th className="num">Valor total</th></tr></thead>
+          <tbody>{validos.map((it) => <tr key={it.k}><td>{it.concepto}</td><td className="num">{num1(it.cantidad)}</td><td className="num">{num1(it.creditos_unidad)}</td><td className="num">{num1(Number(it.cantidad) * Number(it.creditos_unidad))}</td><td className="num">{cop(valorDe(it.creditos_unidad))}</td><td className="num">{cop(valorDe(Number(it.cantidad) * Number(it.creditos_unidad)))}</td></tr>)}</tbody>
         </table>}
         {porPresupuesto && restantes > 0 && <p style={{ margin: '8px 0 0' }}>Además de estas piezas, te quedan <b>{num1(restantes)} créditos</b> libres para lo que necesites.</p>}
         <dl className="hoja-tot" style={{ marginTop: 16 }}>
@@ -596,8 +613,8 @@ export function PaqueteEditor() {
             <h3 style={{ marginTop: 20 }}>Cómo puedes usar tus créditos</h3>
             <p style={{ margin: '0 0 8px' }}>Los créditos se descuentan según la pieza que pidas. Como referencia, con {num1(creditos)} créditos puedes pedir:</p>
             <table className="tabla">
-              <thead><tr><th>Pieza</th><th className="num">Créditos c/u</th><th className="num">Hasta</th></tr></thead>
-              <tbody>{eqHoja.map(({ s, cr }) => <tr key={s.id}><td>{s.nombre}</td><td className="num">{num1(cr)}</td><td className="num">{miles(Math.floor(creditos / cr))}</td></tr>)}</tbody>
+              <thead><tr><th>Pieza</th><th className="num">Créditos c/u</th><th className="num">Valor c/u</th><th className="num">Hasta</th></tr></thead>
+              <tbody>{eqHoja.map(({ s, cr }) => <tr key={s.id}><td>{s.nombre}</td><td className="num">{num1(cr)}</td><td className="num">{cop(valorDe(cr))}</td><td className="num">{miles(Math.floor(creditos / cr))}</td></tr>)}</tbody>
             </table>
           </>
         )}
