@@ -902,8 +902,19 @@ export function PropuestaEditor() {
     return generarPropuestaCreditosPdf({ propuesta: p, paquetes: opciones, clienteNombre: cliente, ajustes: aj.data || {}, logo, marca });
   };
   const verPdf = async () => {
-    setTrabajando(true);
-    try { const d = await armarPdf(); window.open(URL.createObjectURL(d.output('blob')), '_blank'); } catch (e) { setError('No se pudo armar el PDF: ' + (e.message || e)); }
+    // La pestaña se abre en el mismo clic (si se abre después, el navegador la bloquea como ventana emergente).
+    const ventana = window.open('', '_blank');
+    setTrabajando(true); setError('');
+    try {
+      const d = await armarPdf();
+      const url = URL.createObjectURL(d.output('blob'));
+      if (ventana) ventana.location.href = url;
+      else {
+        const [{ nombreArchivoPropuesta }] = await Promise.all([import('../lib/propuestaCreditosPdf.js')]);
+        d.save(nombreArchivoPropuesta(p, cliente));
+        setAviso('Tu navegador no dejó abrir otra pestaña: el PDF se descargó.');
+      }
+    } catch (e) { if (ventana) ventana.close(); setError('No se pudo armar el PDF: ' + (e.message || e)); }
     setTrabajando(false);
   };
   const descargarPdf = async () => {

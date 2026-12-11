@@ -298,10 +298,13 @@ export function CotizacionEditor() {
     } catch (e) { setError('No se pudo generar el PDF: ' + (e.message || e)); }
   };
   const verPdf = async () => {
+    const ventana = window.open('', '_blank'); // se abre en el mismo clic para que el navegador no la bloquee
     try {
       const { c, its } = await traerFresca(envio.cotId);
-      window.open(pdfBlobUrl(await armarPdf(c, its)), '_blank');
-    } catch (e) { setEnvio((x) => ({ ...x, error: 'No se pudo generar el PDF: ' + (e.message || e) })); }
+      const doc = await armarPdf(c, its);
+      if (ventana) ventana.location.href = pdfBlobUrl(doc);
+      else doc.save(nombreArchivoPdf(c));
+    } catch (e) { if (ventana) ventana.close(); setEnvio((x) => ({ ...x, error: 'No se pudo generar el PDF: ' + (e.message || e) })); }
   };
   const abrirEnvio = async () => {
     if (!items.some((it) => it.concepto.trim())) { setError('Agrega al menos un ítem antes de enviarla.'); return; }
