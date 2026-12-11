@@ -402,8 +402,12 @@ export function PaqueteEditor() {
 
   const cliente = d.clientes.find((c) => c.id === pq.cliente_id)?.nombre || '';
   const baseEq = porPresupuesto ? Math.max(0, restantes) : creditos; // lo que aún se puede pedir
-  const equivalencias = servicios.map((s) => ({ s, cr: creditosDe(s, vc) })).filter((x) => x.cr > 0 && x.cr <= baseEq).slice(0, 12);
-  const eqHoja = servicios.map((s) => ({ s, cr: creditosDe(s, vc) })).filter((x) => x.cr > 0 && x.cr <= creditos).slice(0, 12);
+  // Si ya escogiste piezas, las equivalencias usan solo esas (con los créditos de este paquete); si no, todo el catálogo.
+  const elegidas = [];
+  validos.forEach((it) => { if (Number(it.creditos_unidad) > 0 && !elegidas.some((e) => e.s.nombre === it.concepto)) elegidas.push({ s: { id: it.k, nombre: it.concepto }, cr: Number(it.creditos_unidad) }); });
+  const catalogo = elegidas.length ? elegidas : servicios.map((s) => ({ s, cr: creditosDe(s, vc) }));
+  const equivalencias = catalogo.filter((x) => x.cr > 0 && x.cr <= baseEq).slice(0, 12);
+  const eqHoja = catalogo.filter((x) => x.cr > 0 && x.cr <= creditos).slice(0, 12);
   const actualizarTarifas = () => {
     setItems((arr) => arr.map((it) => {
       const sv = servicios.find((x) => x.id === it.servicio_id);
