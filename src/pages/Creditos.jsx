@@ -434,40 +434,11 @@ export function PaqueteEditor() {
 
   // PDF de un solo plan con el formato de la cotización
   const armarPdfPlan = async () => {
-    const [{ generarCotizacionPdf, cargarLogo, cargarMarca, cargarOlocoin }, aj] = await Promise.all([
-      import('../lib/cotizacionPdf.js'), supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
+    const [{ generarPlanCreditosPdf }, { cargarLogo, cargarMarca, cargarOlocoin }, aj] = await Promise.all([
+      import('../lib/planCreditosPdf.js'), import('../lib/cotizacionPdf.js'), supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
     ]);
     const [logo, marca, olocoin] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null), cargarOlocoin().catch(() => null)]);
-    const crTxt = (n) => `${num1(n)} ${Number(n) === 1 ? 'crédito' : 'créditos'}`;
-    const filas = validos.map((it) => ({
-      concepto: it.concepto,
-      notas: [`${crTxt(it.creditos_unidad)} c/u`, it.descripcion].filter(Boolean).join(' · '),
-      precio: valorDe(it.creditos_unidad),
-      cantidad: Number(it.cantidad) || 0,
-      soloReferencia: !(Number(it.cantidad) > 0),
-    }));
-    if (porPresupuesto && restantes > 0.05) {
-      filas.push({ concepto: 'Créditos libres para otros servicios del plan', notas: 'Se usan en lo que necesites, según los créditos de cada servicio.', precio: Math.round(valorCreditoReal), cantidad: Math.round(restantes * 10) / 10 });
-    }
-    // Ajuste de redondeo para que la suma cuadre exacto con el precio del plan
-    const suma = filas.reduce((t, f) => t + f.precio * f.cantidad, 0);
-    if (Math.abs(precio - suma) >= 1 && Math.abs(precio - suma) < 1000 * filas.length) filas.push({ concepto: 'Ajuste por redondeo', precio: precio - suma, cantidad: 1 });
-    const vigencia = `${pq.meses} ${Number(pq.meses) === 1 ? 'mes' : 'meses'}`;
-    const notas = [
-      `Plan de ${crTxt(creditos)} con vigencia de ${vigencia}${pq.inicio ? ` (del ${fechaLarga(pq.inicio)} al ${fechaLarga(fin)})` : ''}. Los créditos se descuentan según el servicio que pidas; las cantidades son una guía.`,
-      pq.notas,
-    ].filter(Boolean).join('\n');
-    const cot = { consecutivo: 'Plan de créditos', fecha: hoyBogota(), titulo: pq.nombre, atencion: '', prioridad_urgente: false, recargo: 0, iva: Number(aj.data?.iva ?? 0.19), notas };
-    const ajustes = { ...(aj.data || {}), condiciones: (aj.data?.condiciones || '').replace(/esta cotización/gi, 'este plan') };
-    return { doc: generarCotizacionPdf({ cot, items: filas, clienteNombre: cliente, ajustes, logo, marca, etiquetaDoc: 'Propuesta', olocoin,
-      creditos: { total: creditos, detalle: Number(pq.meses) > 1 ? `${num1(creditos / Number(pq.meses))} créditos al mes durante ${pq.meses} meses` : '' },
-      ejemplo: ejemploPdf() }), nombre: `Plan de créditos ${cliente} ${pq.nombre}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 80) + '.pdf' };
-  };
-  // Si no escribiste ejemplo, se arma solo con las piezas del paquete.
-  const ejemploPdf = () => {
-    const propio = lineasEjemplo(pq.ejemplo);
-    if (propio.length) return propio.map((e) => ({ cantidad: e.cantidad, nombre: e.texto, creditos: e.creditos }));
-    return validos.filter((it) => Number(it.cantidad) > 0).map((it) => ({ cantidad: Number(it.cantidad), nombre: it.concepto, creditos: Math.round(Number(it.cantidad) * Number(it.creditos_unidad) * 10) / 10 }));
+    return generarPlanCreditosPdf({ pq: { ...pq, creditos, precio, presupuesto: porPresupuesto ? presupuesto : null, valor_credito: vc }, items: validos, cliente, ajCot: aj.data || {}, logo, marca, olocoin });
   };
   const verPdfPlan = async () => {
     const ventana = window.open('', '_blank');
@@ -1043,6 +1014,26 @@ export function PropuestaEditor() {
     setTrabajando(false);
   };
 
+  // Comparativo + la hoja de cada plan, en un solo PDF
+  const descargarTodo = async () => {
+    setTrabajando(true); setError('');
+    try {
+      const [comparativo, { generarPlanCreditosPdf, unirPdfs }, { cargarLogo, cargarMarca, cargarOlocoin }, { nombreArchivoPropuesta }, aj] = await Promise.all([
+        armarPdf(), import('../lib/planCreditosPdf.js'), import('../lib/cotizacionPdf.js'), import('../lib/propuestaCreditosPdf.js'),
+        supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
+      ]);
+      const [logo, marca, olocoin] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null), cargarOlocoin().catch(() => null)]);
+      const hojas = opciones.map((o) => generarPlanCreditosPdf({ pq: o, items: o.items, cliente, ajCot: aj.data || {}, logo, marca, olocoin }).doc);
+      const blob = await unirPdfs([comparativo, ...hojas], p.titulo || 'Propuesta de planes');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = nombreArchivoPropuesta(p, cliente).replace(/\.pdf$/i, '') + ' completa.pdf';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    } catch (e) { setError('No se pudo armar el PDF: ' + (e.message || e)); }
+    setTrabajando(false);
+  };
+
   const borrar = async () => {
     if (!nueva) {
       await supabase.from('paquetes').update({ propuesta_id: null }).eq('propuesta_id', id);
@@ -1065,6 +1056,7 @@ export function PropuestaEditor() {
         <div className="row-inline wrap">
           <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={verPdf} title={sinPdf ? 'Guarda y agrega opciones primero' : ''}>Ver PDF</button>
           <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={descargarPdf}>Descargar PDF</button>
+          <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={descargarTodo} title={sinPdf ? 'Guarda y agrega opciones primero' : 'El comparativo y la hoja de cada plan en un solo PDF'}>{trabajando ? 'Armando…' : 'Descargar todo en un PDF'}</button>
           <button type="button" className="btn btn-dark" disabled={trabajando} onClick={guardar}>Guardar</button>
         </div>
       </header>
