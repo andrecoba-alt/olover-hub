@@ -483,4 +483,3 @@ button { cursor: pointer; }
 .equivalencias b { font-size: 15px; margin-right: 4px; }
 .danger-txt { color: var(--danger); }
 .tabla-pq td.num input { max-width: 110px; min-width: 70px; text-align: right; }
-.tabla tfoot .fila-total td { font-weight: 700; background: var(--soft); border-top: 1px solid var(--line-2); }

@@ -79,7 +79,3 @@ drop policy if exists paquete_items_admin on public.paquete_items;
 create policy credito_ajustes_admin on public.credito_ajustes for all to authenticated using (public.es_admin()) with check (public.es_admin());
 create policy paquetes_admin        on public.paquetes        for all to authenticated using (public.es_admin()) with check (public.es_admin());
 create policy paquete_items_admin   on public.paquete_items   for all to authenticated using (public.es_admin()) with check (public.es_admin());
-
--- Piezas por mes (la cantidad total = por mes × meses de vigencia)
-alter table public.paquete_items add column if not exists cantidad_mes numeric(10,1);
-alter table public.paquetes      add column if not exists creditos_mes numeric(10,1);
