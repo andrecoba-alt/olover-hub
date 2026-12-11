@@ -493,7 +493,7 @@ export function PaqueteEditor() {
               <thead><tr>
                 <th>Servicio</th><th className="num">Créditos c/u</th><th className="num">Valor c/u</th>
                 {porPresupuesto && <th className="num">Le alcanza para</th>}
-                <th className="num">Cantidad <small>(opcional)</small></th><th className="num">Créditos</th><th className="num">Valor total</th><th className="num">Horas equipo</th><th aria-label="Quitar" />
+                <th className="num">Horas equipo c/u</th><th className="num">Cantidad <small>(opcional)</small></th><th className="num">Créditos</th><th className="num">Valor total</th><th className="num">Horas total</th><th aria-label="Quitar" />
               </tr></thead>
               <tbody>
                 {validos.map((it) => {
@@ -505,6 +505,7 @@ export function PaqueteEditor() {
                       <td className="num"><input type="number" min="0" step="0.5" aria-label={`Créditos de ${it.concepto}`} value={it.creditos_unidad} onChange={(e) => cambiarItem(it.k, { creditos_unidad: e.target.value })} /></td>
                       <td className="num">{cop(valorDe(cr))}</td>
                       {porPresupuesto && <td className="num">{cr > 0 ? `${miles(Math.floor(creditos / cr))}` : '—'}</td>}
+                      <td className="num">{it.area === 'externo' ? <span className="muted">externo</span> : <input type="number" min="0" step="0.5" aria-label={`Horas del equipo de ${it.concepto}`} value={it.horas_unidad} onChange={(e) => cambiarItem(it.k, { horas_unidad: e.target.value })} />}</td>
                       <td className="num"><input type="number" min="0" step="0.5" placeholder="—" aria-label={`Cantidad de ${it.concepto}`} value={cant || ''} onChange={(e) => cambiarItem(it.k, { cantidad: e.target.value })} /></td>
                       <td className="num"><b>{cant ? num1(cant * cr) : '—'}</b></td>
                       <td className="num"><b>{cant ? cop(valorDe(cant * cr)) : '—'}</b></td>
@@ -520,6 +521,7 @@ export function PaqueteEditor() {
                     <td>Total con cantidades</td>
                     <td /><td />
                     {porPresupuesto && <td />}
+                    <td />
                     <td className="num">{num1(validos.reduce((t, it) => t + (Number(it.cantidad) || 0), 0))}</td>
                     <td className="num">{num1(creditosPiezas)}</td>
                     <td className="num">{cop(valorDe(creditosPiezas))}</td>
@@ -530,7 +532,7 @@ export function PaqueteEditor() {
             </table>
           </div>
         )}
-        <p className="muted">Los créditos que pongas aquí aplican solo a este cliente. La cantidad es opcional: déjala vacía si el cliente puede pedir lo que quiera del menú con sus créditos.</p>
+        <p className="muted">Los créditos y las horas que pongas aquí aplican solo a este cliente (las horas sirven para calcular si le cabe al equipo). La cantidad es opcional: déjala vacía si el cliente puede pedir lo que quiera del menú con sus créditos.</p>
       </section>
       {menu && (
         <MenuServicios
