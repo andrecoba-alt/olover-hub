@@ -329,13 +329,13 @@ export function PaqueteEditor() {
         if (!vivo) return;
         setD(datos);
         if (nuevo) {
-          setPq({ nombre: '', cliente_id: '', estado: 'borrador', creditos: 0, presupuesto: '', valor_credito: Number(datos.ajustes.valor_credito), descuento: 0, meses: 12, inicio: hoyBogota(), notas: '' });
+          setPq({ nombre: '', cliente_id: '', estado: 'borrador', creditos: 0, presupuesto: '', valor_credito: Number(datos.ajustes.valor_credito), descuento: 0, meses: 12, inicio: hoyBogota(), notas: '', ejemplo: [] });
         } else {
           const { data, error: e } = await supabase.from('paquetes').select('*').eq('id', id).single();
           if (e) throw new Error('No encontré este paquete.');
           const { data: its } = await supabase.from('paquete_items').select('*').eq('paquete_id', id).order('posicion');
           if (!vivo) return;
-          setPq({ ...data, cliente_id: data.cliente_id || '', inicio: data.inicio || '', presupuesto: data.presupuesto ?? '' });
+          setPq({ ...data, cliente_id: data.cliente_id || '', inicio: data.inicio || '', presupuesto: data.presupuesto ?? '', ejemplo: Array.isArray(data.ejemplo) ? data.ejemplo : [] });
           setItems((its || []).map((x) => ({ k: ++clave, ...x, servicio_id: x.servicio_id || '' })));
         }
       } catch (e) { if (vivo) setError(e.message || String(e)); }
@@ -357,6 +357,14 @@ export function PaqueteEditor() {
   const precio = porPresupuesto ? Math.round(presupuesto) : Math.round(lista * (1 - desc));
   const valorCreditoReal = creditos > 0 ? precio / creditos : vc * (1 - desc); // lo que le sale cada crédito al cliente
   const valorDe = (cr) => Math.round(Number(cr) * valorCreditoReal);
+  // Ejemplo de aplicación: líneas escritas a mano; los créditos salen del servicio elegido.
+  const creditosEjemplo = (e) => {
+    const it = validos.find((x) => x.concepto === e.concepto);
+    if (it) return Math.round(Number(e.cantidad || 0) * (Number(e.unidades) || 1) * Number(it.creditos_unidad) * 10) / 10;
+    return Number(e.creditos) || 0;
+  };
+  const lineasEjemplo = (lista) => (lista || []).filter((e) => Number(e.cantidad) > 0 && (e.texto || '').trim())
+    .map((e) => ({ ...e, cantidad: Number(e.cantidad), unidades: Number(e.unidades) || 1, texto: e.texto.trim(), creditos: creditosEjemplo(e) }));
   const horasMes = useMemo(() => {
     const out = {};
     validos.forEach((it) => { if (it.area !== 'externo') out[it.area] = (out[it.area] || 0) + (Number(it.cantidad) * Number(it.horas_unidad)) / (Number(pq?.meses) || 12); });
@@ -398,6 +406,7 @@ export function PaqueteEditor() {
       const campos = {
         nombre: pq.nombre.trim(), cliente_id: pq.cliente_id || null, estado, creditos, presupuesto: porPresupuesto ? presupuesto : null, valor_credito: vc,
         descuento: Number(pq.descuento) || 0, precio, meses: Number(pq.meses) || 12, inicio: pq.inicio || null, notas: pq.notas || '',
+        ejemplo: lineasEjemplo(pq.ejemplo).map(({ cantidad, texto, concepto, unidades, creditos: c }) => ({ cantidad, texto, concepto, unidades, creditos: c })),
       };
       let pid = id;
       if (nuevo) {
@@ -425,10 +434,10 @@ export function PaqueteEditor() {
 
   // PDF de un solo plan con el formato de la cotización
   const armarPdfPlan = async () => {
-    const [{ generarCotizacionPdf, cargarLogo, cargarMarca }, aj] = await Promise.all([
+    const [{ generarCotizacionPdf, cargarLogo, cargarMarca, cargarOlocoin }, aj] = await Promise.all([
       import('../lib/cotizacionPdf.js'), supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
     ]);
-    const [logo, marca] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null)]);
+    const [logo, marca, olocoin] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null), cargarOlocoin().catch(() => null)]);
     const crTxt = (n) => `${num1(n)} ${Number(n) === 1 ? 'crédito' : 'créditos'}`;
     const filas = validos.map((it) => ({
       concepto: it.concepto,
@@ -450,7 +459,15 @@ export function PaqueteEditor() {
     ].filter(Boolean).join('\n');
     const cot = { consecutivo: 'Plan de créditos', fecha: hoyBogota(), titulo: pq.nombre, atencion: '', prioridad_urgente: false, recargo: 0, iva: Number(aj.data?.iva ?? 0.19), notas };
     const ajustes = { ...(aj.data || {}), condiciones: (aj.data?.condiciones || '').replace(/esta cotización/gi, 'este plan') };
-    return { doc: generarCotizacionPdf({ cot, items: filas, clienteNombre: cliente, ajustes, logo, marca, etiquetaDoc: 'Propuesta' }), nombre: `Plan de créditos ${cliente} ${pq.nombre}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 80) + '.pdf' };
+    return { doc: generarCotizacionPdf({ cot, items: filas, clienteNombre: cliente, ajustes, logo, marca, etiquetaDoc: 'Propuesta', olocoin,
+      creditos: { total: creditos, detalle: Number(pq.meses) > 1 ? `${num1(creditos / Number(pq.meses))} créditos al mes durante ${pq.meses} meses` : '' },
+      ejemplo: ejemploPdf() }), nombre: `Plan de créditos ${cliente} ${pq.nombre}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 80) + '.pdf' };
+  };
+  // Si no escribiste ejemplo, se arma solo con las piezas del paquete.
+  const ejemploPdf = () => {
+    const propio = lineasEjemplo(pq.ejemplo);
+    if (propio.length) return propio.map((e) => ({ cantidad: e.cantidad, nombre: e.texto, creditos: e.creditos }));
+    return validos.filter((it) => Number(it.cantidad) > 0).map((it) => ({ cantidad: Number(it.cantidad), nombre: it.concepto, creditos: Math.round(Number(it.cantidad) * Number(it.creditos_unidad) * 10) / 10 }));
   };
   const verPdfPlan = async () => {
     const ventana = window.open('', '_blank');
@@ -654,6 +671,50 @@ export function PaqueteEditor() {
             <div className="gran"><dt>Precio del paquete (sin IVA)</dt><dd>{cop(precio)}</dd></div>
             <div><dt>Cada crédito le sale a</dt><dd>{cop(creditos ? precio / creditos : 0)}</dd></div>
           </dl>
+        </div>
+        <div className="ejemplo-editor">
+          <h3>Ejemplo de lo que puede obtener con sus créditos <small>· sale en el PDF del plan. Si lo dejas vacío, se arma solo con las piezas.</small></h3>
+          {(pq.ejemplo || []).length > 0 && (
+            <div className="tabla-wrap"><table className="tabla items ejemplo-tabla">
+              <thead><tr><th>Cantidad</th><th>Texto para el cliente</th><th>Servicio</th><th>Unidades c/u</th><th>Créditos</th><th /></tr></thead>
+              <tbody>
+                {pq.ejemplo.map((e, i) => {
+                  const cambiarEj = (cambio) => cambiarPq('ejemplo', pq.ejemplo.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
+                  const ligado = validos.some((x) => x.concepto === e.concepto);
+                  const it = validos.find((x) => x.concepto === e.concepto);
+                  return (
+                    <tr key={i}>
+                      <td><input type="number" min="0" step="any" aria-label={`Cantidad del ejemplo ${i + 1}`} style={{ width: 70 }} value={e.cantidad ?? ''} onChange={(ev) => cambiarEj({ cantidad: ev.target.value })} /></td>
+                      <td><input type="text" aria-label={`Texto del ejemplo ${i + 1}`} placeholder="Ej.: animaciones de 3 minutos con locución I.A." value={e.texto || ''} onChange={(ev) => cambiarEj({ texto: ev.target.value })} style={{ width: '100%' }} /></td>
+                      <td>
+                        <select aria-label={`Servicio del ejemplo ${i + 1}`} value={ligado ? e.concepto : ''} onChange={(ev) => cambiarEj({ concepto: ev.target.value })}>
+                          <option value="">— Escribir créditos —</option>
+                          {validos.map((x) => <option key={x.k} value={x.concepto}>{x.concepto} ({num1(x.creditos_unidad)} cr.)</option>)}
+                        </select>
+                      </td>
+                      <td>{ligado
+                        ? <input type="number" min="0" step="any" aria-label={`Unidades del ejemplo ${i + 1}`} title={`Cuántas unidades de "${it.concepto}" lleva cada una. Ej.: una animación de 3 minutos = 3`} style={{ width: 70 }} value={e.unidades ?? 1} onChange={(ev) => cambiarEj({ unidades: ev.target.value })} />
+                        : <span className="muted">—</span>}</td>
+                      <td>{ligado
+                        ? <strong>{num1(creditosEjemplo(e))}</strong>
+                        : <input type="number" min="0" step="any" aria-label={`Créditos del ejemplo ${i + 1}`} style={{ width: 80 }} value={e.creditos ?? ''} onChange={(ev) => cambiarEj({ creditos: ev.target.value })} />}</td>
+                      <td><button type="button" className="btn btn-light btn-sm" aria-label={`Quitar ejemplo ${i + 1}`} onClick={() => cambiarPq('ejemplo', pq.ejemplo.filter((_, j) => j !== i))}>Quitar</button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table></div>
+          )}
+          {(pq.ejemplo || []).length > 0 && (() => {
+            const usados = lineasEjemplo(pq.ejemplo).reduce((t, e) => t + e.creditos, 0);
+            return <p className="muted" style={{ margin: '6px 0' }}>El ejemplo usa {num1(usados)} de {num1(creditos)} créditos{usados > creditos + 0.05 ? ' — se pasa del plan, revisa las cantidades.' : '.'}</p>;
+          })()}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '6px 0 14px' }}>
+            <button type="button" className="btn btn-light" onClick={() => cambiarPq('ejemplo', [...(pq.ejemplo || []), { cantidad: '', texto: '', concepto: validos[0]?.concepto || '', unidades: 1, creditos: '' }])}>+ Agregar línea al ejemplo</button>
+            {!(pq.ejemplo || []).length && validos.some((it) => Number(it.cantidad) > 0) && (
+              <button type="button" className="btn btn-light" onClick={() => cambiarPq('ejemplo', validos.filter((it) => Number(it.cantidad) > 0).map((it) => ({ cantidad: Number(it.cantidad), texto: it.concepto, concepto: it.concepto, unidades: 1, creditos: '' })))}>Empezar desde las piezas del paquete</button>
+            )}
+          </div>
         </div>
         <label className="field">Notas para el cliente (salen en el PDF)<textarea rows={3} value={pq.notas} onChange={(e) => cambiarPq('notas', e.target.value)} placeholder="Ej.: Los créditos no usados no se acumulan al siguiente periodo." /></label>
       </section>
@@ -950,12 +1011,12 @@ export function PropuestaEditor() {
   };
 
   const armarPdf = async () => {
-    const [{ generarPropuestaCreditosPdf }, { cargarLogo, cargarMarca }, aj] = await Promise.all([
+    const [{ generarPropuestaCreditosPdf }, { cargarLogo, cargarMarca, cargarOlocoin }, aj] = await Promise.all([
       import('../lib/propuestaCreditosPdf.js'), import('../lib/cotizacionPdf.js'),
       supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
     ]);
-    const [logo, marca] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null)]);
-    return generarPropuestaCreditosPdf({ propuesta: p, paquetes: opciones, clienteNombre: cliente, ajustes: aj.data || {}, logo, marca });
+    const [logo, marca, olocoin] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null), cargarOlocoin().catch(() => null)]);
+    return generarPropuestaCreditosPdf({ propuesta: p, paquetes: opciones, clienteNombre: cliente, ajustes: aj.data || {}, logo, marca, olocoin });
   };
   const verPdf = async () => {
     // La pestaña se abre en el mismo clic (si se abre después, el navegador la bloquea como ventana emergente).

@@ -28,7 +28,7 @@ export const nombreArchivoPropuesta = (p, cliente) =>
  * paquetes: [{ id, nombre, creditos, precio, meses, items: [{ concepto, descripcion, cantidad, creditos_unidad }] }]
  * ajustes: datos de OLOVER (cotizacion_ajustes: empresa_*, iva, condiciones, validez_dias)
  */
-export function generarPropuestaCreditosPdf({ propuesta, paquetes, clienteNombre, ajustes, logo, marca }) {
+export function generarPropuestaCreditosPdf({ propuesta, paquetes, clienteNombre, ajustes, logo, marca, olocoin = null }) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   doc.setProperties({ title: `Propuesta de planes ${clienteNombre || ''}`.trim(), author: ajustes.empresa_nombre || 'OLOVER Studio' });
 
@@ -161,7 +161,6 @@ export function generarPropuestaCreditosPdf({ propuesta, paquetes, clienteNombre
     y += alto;
   };
   y += 2;
-  filaResumen('Créditos del plan', paquetes.map((p) => num(p.creditos)), true);
   filaResumen('Vigencia', paquetes.map((p) => `${p.meses} ${Number(p.meses) === 1 ? 'mes' : 'meses'}`));
   filaResumen('Valor (sin IVA)', paquetes.map((p) => cop(p.precio)));
   filaResumen(`IVA (${Math.round(iva * 100)} %)`, paquetes.map((p) => cop(Math.round(Number(p.precio) * iva))));
@@ -179,7 +178,24 @@ export function generarPropuestaCreditosPdf({ propuesta, paquetes, clienteNombre
     const mensual = Number(p.meses) > 1 ? `${cop(Math.round(total / Number(p.meses)))} al mes` : 'pago único';
     texto(mensual, xCentro(i), y + 10.4, { align: 'center' });
   });
-  const finTabla = y + altoCaja;
+  // Créditos que compra el cliente, debajo de cada total, con la OLOcoin
+  const yCred = y + altoCaja + 4;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setCharSpace(0.4); fijar(GRIS);
+  texto('CRÉDITOS QUE', M + 3, yCred + 9); texto('COMPRAS', M + 3, yCred + 12.5); doc.setCharSpace(0);
+  paquetes.forEach((p, i) => {
+    const coinH = 8.5;
+    if (olocoin) {
+      const cw = coinH * doc.getImageProperties(olocoin).width / doc.getImageProperties(olocoin).height;
+      doc.addImage(olocoin, 'PNG', xCentro(i) - cw / 2, yCred, cw, coinH);
+    }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(colW < 34 ? 11 : 13); fijar(NAVY);
+    texto(`${num(p.creditos)} créditos`, xCentro(i), yCred + coinH + 5.2, { align: 'center' });
+    if (Number(p.meses) > 1) {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); fijar(GRIS);
+      texto(`${num(Number(p.creditos) / Number(p.meses))} créditos al mes`, xCentro(i), yCred + coinH + 9.4, { align: 'center' });
+    }
+  });
+  const finTabla = yCred + 19;
   if (marca && finTabla + 40 < PIE - 30) {
     const mw = 60;
     const mh = mw * doc.getImageProperties(marca).height / doc.getImageProperties(marca).width;

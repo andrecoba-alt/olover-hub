@@ -18,6 +18,7 @@ const PIE = 282;         // línea del pie de página
 const cantidad = (n) => (Number.isInteger(Number(n)) ? String(Number(n)) : String(Number(n)).replace('.', ','));
 
 export const cargarMarca = () => cargarLogo('/marca-olo.png');
+export const cargarOlocoin = () => cargarLogo('/olocoin.png');
 
 export async function cargarLogo(url = '/logo-olover.png') {
   const r = await fetch(url);
@@ -39,7 +40,7 @@ export const nombreArchivoPdf = (cot) =>
  * items: [{ concepto, precio, cantidad, notas, link }]
  * ajustes: datos de OLOVER (empresa_*, condiciones, validez_dias)
  */
-export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo, marca, etiquetaDoc = 'Cotización' }) {
+export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo, marca, etiquetaDoc = 'Cotización', creditos = null, olocoin = null, ejemplo = null }) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   doc.setProperties({ title: `${etiquetaDoc} ${cot.consecutivo}`, author: ajustes.empresa_nombre || 'OLOVER Studio' });
 
@@ -172,7 +173,24 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
   doc.setCharSpace(0);
   doc.setFontSize(14); fijar([255, 255, 255]);
   texto(cop(t.total), DER - 3, yCaja + 7.3, { align: 'right' });
-  const finTotales = yCaja + altoCaja;
+  let finTotales = yCaja + altoCaja;
+
+  // Créditos que compra el cliente, debajo del total (con la OLOcoin)
+  if (creditos && creditos.total > 0) {
+    const yC = finTotales + 4;
+    const coinH = 12.5;
+    const xTxt = DER - 3;
+    if (olocoin) {
+      const cw = coinH * doc.getImageProperties(olocoin).width / doc.getImageProperties(olocoin).height;
+      doc.addImage(olocoin, 'PNG', xL - 3, yC, cw, coinH);
+    }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); fijar(GRIS); doc.setCharSpace(0.4);
+    texto('CRÉDITOS QUE COMPRAS', xTxt, yC + 3.6, { align: 'right' }); doc.setCharSpace(0);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(17); fijar(NAVY);
+    texto(`${creditos.total.toLocaleString('es-CO', { maximumFractionDigits: 1 })} créditos`, xTxt, yC + 10.2, { align: 'right' });
+    if (creditos.detalle) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); fijar(GRIS); texto(creditos.detalle, xTxt, yC + 14.6, { align: 'right' }); }
+    finTotales = yC + 16;
+  }
 
   // Marca de agua OLO (azul muy claro) a la izquierda de los totales, apoyada en la base de la caja del total
   if (marca) {
@@ -180,20 +198,48 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
     const mh = mw * doc.getImageProperties(marca).height / doc.getImageProperties(marca).width;
     doc.addImage(marca, 'PNG', M - 1, Math.max(yTotales - 4, finTotales - 1.3 - mh), mw, mh);
   }
-  y = finTotales + 12;
+  y = finTotales + 9;
 
   // ---------- Notas y condiciones ----------
   const bloque = (titulo, cuerpo, alPie = false) => {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
     const l = doc.splitTextToSize(cuerpo, DER - M);
-    const alto = 8 + l.length * 4;
-    if (alPie) y = Math.max(y, PIE - 9 - alto); // pegado al pie de página si hay espacio
-    if (y + alto > PIE - 4) { doc.addPage(); y = alPie ? PIE - 9 - alto : 20; }
+    const alto = 7 + l.length * 3.8;
+    if (alPie) y = Math.max(y, PIE - 7 - alto); // pegado al pie de página si hay espacio
+    if (y + alto > PIE - 2) { doc.addPage(); y = alPie ? PIE - 7 - alto : 20; }
     etiqueta(titulo, M, y);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); fijar(GRIS);
-    texto(l, M, y + 5);
+    texto(l, M, y + 4.6);
     y += alto;
   };
+  // Ejemplo de lo que el cliente puede obtener con sus créditos (líneas con puntos guía)
+  if (ejemplo && ejemplo.length) {
+    const altoEj = 14 + ejemplo.length * 6.4;
+    if (y + altoEj > PIE - 30) { doc.addPage(); y = 20; }
+    etiqueta('Ejemplo de lo que puedes obtener con tus créditos', M, y);
+    y += 3;
+    rell(SUAVE); doc.roundedRect(M, y, DER - M, altoEj - 6, 2.5, 2.5, 'F');
+    let yy = y + 7.5;
+    ejemplo.forEach((e) => {
+      const xNum = M + 6;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); fijar(NAVY);
+      const nTxt = e.cantidad.toLocaleString('es-CO', { maximumFractionDigits: 1 });
+      texto(nTxt, xNum, yy);
+      const xNom = xNum + doc.getTextWidth(nTxt) + 1.8;
+      doc.setFont('helvetica', 'normal'); fijar(NAVY);
+      const nombre = doc.splitTextToSize(e.nombre, 112)[0];
+      texto(nombre, xNom, yy);
+      const crTxt = `${e.creditos.toLocaleString('es-CO', { maximumFractionDigits: 1 })} ${Number(e.creditos) === 1 ? 'crédito' : 'créditos'}`;
+      doc.setFont('helvetica', 'bold'); texto(crTxt, DER - 6, yy, { align: 'right' });
+      // puntos guía azules entre el nombre y los créditos
+      const x1 = xNom + doc.getTextWidth(nombre) + 2.5;
+      doc.setFont('helvetica', 'bold');
+      const x2 = DER - 6 - doc.getTextWidth(crTxt) - 2.5;
+      if (x2 > x1) { doc.setLineDashPattern([0.9, 0.9], 0); trazo(AZUL); doc.setLineWidth(0.25); doc.line(x1, yy - 0.6, x2, yy - 0.6); doc.setLineDashPattern([], 0); }
+      yy += 6.4;
+    });
+    y += altoEj;
+  }
   if (cot.notas && cot.notas.trim()) bloque('Notas', cot.notas.trim());
   const condiciones = [ajustes.condiciones, `Esta ${etiquetaDoc.toLowerCase()} tiene una validez de ${ajustes.validez_dias} días calendario desde su fecha de emisión.`].filter(Boolean).join(' ');
   bloque('Condiciones', condiciones, true);
