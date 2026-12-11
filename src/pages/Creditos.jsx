@@ -18,6 +18,8 @@ const ETIQUETA = Object.fromEntries(ESTADOS);
 const SEMANAS = 4; // ritmo del cronograma: últimas 4 semanas
 
 const num1 = (n) => (Math.round((Number(n) || 0) * 10) / 10).toLocaleString('es-CO', { maximumFractionDigits: 1 });
+// El PDF comparativo queda guardado pero oculto mientras se mejora.
+const VER_COMPARATIVO = false;
 const pct = (n) => `${Math.round((Number(n) || 0) * 100)} %`;
 
 // Créditos de un servicio: el que pusiste a mano o, si está vacío, su valor ÷ valor del crédito.
@@ -147,7 +149,7 @@ function ListaPaquetes({ d }) {
     </>
   ) : null;
   if (!d.paquetes.length && !d.propuestas?.length) {
-    return <div className="empty">Aún no hay propuestas ni paquetes. Crea una <b>Nueva propuesta</b> para ofrecerle al cliente varias opciones de paquete en un PDF comparativo.</div>;
+    return <div className="empty">Aún no hay propuestas ni paquetes. Crea una <b>Nueva propuesta</b> para ofrecerle al cliente varias opciones de paquete en un solo PDF.</div>;
   }
   if (!d.paquetes.length) return propuestas;
   return (
@@ -502,7 +504,7 @@ export function PaqueteEditor() {
         <div className="row-inline wrap">
           {!nuevo && <span className={'chip est-pq-' + pq.estado}>{ETIQUETA[pq.estado]}</span>}
           {!nuevo && !pq.propuesta_id && <button type="button" className="btn btn-light" disabled={guardando} onClick={compararPlanes}>+ Agregar otro plan para comparar</button>}
-          {!nuevo && pq.propuesta_id && <Link className="btn btn-light" to={`/creditos/propuesta/${pq.propuesta_id}`}>Ver propuesta y PDF comparativo</Link>}
+          {!nuevo && pq.propuesta_id && <Link className="btn btn-light" to={`/creditos/propuesta/${pq.propuesta_id}`}>Ver la propuesta con todos los planes</Link>}
           <button type="button" className="btn btn-light" onClick={verPdfPlan} disabled={nuevo || sucio} title={nuevo || sucio ? 'Guarda primero' : ''}>Ver PDF del plan</button>
           <button type="button" className="btn btn-light" onClick={descargarPdfPlan} disabled={nuevo || sucio} title={nuevo || sucio ? 'Guarda primero' : ''}>Descargar PDF</button>
           <button type="button" className="btn btn-dark" disabled={guardando} onClick={() => guardar()}>{guardando ? 'Guardando…' : 'Guardar'}</button>
@@ -1051,11 +1053,11 @@ export function PropuestaEditor() {
         <div>
           <span className="eyebrow"><Link to="/creditos">← Créditos</Link></span>
           <h1>{nueva ? 'Nueva propuesta' : p.titulo || 'Propuesta de planes'}</h1>
-          <p>Arma varias opciones de paquete para el cliente. El PDF las muestra lado a lado, con el precio debajo de cada una.</p>
+          <p>Arma varias opciones de paquete para el cliente. El PDF trae la hoja de cada plan, del más económico al más costoso.</p>
         </div>
         <div className="row-inline wrap">
-          <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={verPdf} title={sinPdf ? 'Guarda y agrega opciones primero' : ''}>Ver PDF</button>
-          <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={descargarPdf}>Descargar PDF</button>
+          {VER_COMPARATIVO && <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={verPdf} title={sinPdf ? 'Guarda y agrega opciones primero' : ''}>Ver PDF</button>}
+          {VER_COMPARATIVO && <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={descargarPdf}>Descargar PDF</button>}
           <button type="button" className="btn btn-light" disabled={sinPdf || trabajando} onClick={descargarTodo} title={sinPdf ? 'Guarda y agrega opciones primero' : 'La hoja de cada plan en un solo PDF, del más económico al más costoso'}>{trabajando ? 'Armando…' : 'Descargar los planes en un PDF'}</button>
           <button type="button" className="btn btn-dark" disabled={trabajando} onClick={guardar}>Guardar</button>
         </div>
