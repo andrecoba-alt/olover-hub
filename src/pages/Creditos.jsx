@@ -124,14 +124,16 @@ function ListaPaquetes({ d }) {
   return (
     <div className="tabla-wrap">
       <table className="tabla">
-        <thead><tr><th>Paquete</th><th>Cliente</th><th className="num">Créditos</th><th className="num">Vigencia</th><th className="num">Precio (sin IVA)</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Paquete</th><th>Cliente</th><th className="num">Créditos al mes</th><th className="num">Créditos total</th><th className="num">Vigencia</th><th className="num">Mensual</th><th className="num">Total (sin IVA)</th><th>Estado</th></tr></thead>
         <tbody>
           {d.paquetes.map((p) => (
             <tr key={p.id}>
               <td><Link to={`/creditos/${p.id}`}><b>{p.nombre || 'Sin nombre'}</b></Link></td>
               <td>{p.clientes?.nombre || <span className="muted">—</span>}</td>
+              <td className="num">{num1(p.creditos_mes ?? p.creditos / (p.meses || 12))}</td>
               <td className="num">{num1(p.creditos)}</td>
               <td className="num">{p.meses} {p.meses === 1 ? 'mes' : 'meses'}</td>
+              <td className="num">{cop(p.precio / (p.meses || 12))}</td>
               <td className="num">{cop(p.precio)}</td>
               <td><span className={'chip est-pq-' + p.estado}>{ETIQUETA[p.estado]}</span></td>
             </tr>
@@ -272,7 +274,7 @@ function Capacidad({ d }) {
 // ---- Editor de paquete ------------------------------------------------------------------
 
 let clave = 0;
-const filaVacia = () => ({ k: ++clave, servicio_id: '', concepto: '', cantidad: 1, creditos_unidad: 0, horas_unidad: 0, area: 'diseno' });
+const filaVacia = () => ({ k: ++clave, servicio_id: '', concepto: '', cantidad_mes: 1, creditos_unidad: 0, horas_unidad: 0, area: 'diseno' });
 
 export function PaqueteEditor() {
   const { id } = useParams();
@@ -296,14 +298,15 @@ export function PaqueteEditor() {
         if (!vivo) return;
         setD(datos);
         if (nuevo) {
-          setPq({ nombre: '', cliente_id: '', estado: 'borrador', creditos: 0, valor_credito: Number(datos.ajustes.valor_credito), descuento: 0, meses: 12, inicio: hoyBogota(), notas: '' });
+          setPq({ nombre: '', cliente_id: '', estado: 'borrador', creditos: 0, creditos_mes: 0, valor_credito: Number(datos.ajustes.valor_credito), descuento: 0, meses: 12, inicio: hoyBogota(), notas: '' });
         } else {
           const { data, error: e } = await supabase.from('paquetes').select('*').eq('id', id).single();
           if (e) throw new Error('No encontré este paquete.');
           const { data: its } = await supabase.from('paquete_items').select('*').eq('paquete_id', id).order('posicion');
           if (!vivo) return;
-          setPq({ ...data, cliente_id: data.cliente_id || '', inicio: data.inicio || '' });
-          setItems(its && its.length ? its.map((x) => ({ k: ++clave, ...x, servicio_id: x.servicio_id || '' })) : [filaVacia()]);
+          const m = Number(data.meses) || 12;
+          setPq({ ...data, cliente_id: data.cliente_id || '', inicio: data.inicio || '', creditos_mes: data.creditos_mes ?? Math.round((Number(data.creditos) / m) * 10) / 10 });
+          setItems(its && its.length ? its.map((x) => ({ k: ++clave, ...x, servicio_id: x.servicio_id || '', cantidad_mes: x.cantidad_mes ?? Math.round((Number(x.cantidad) / m) * 10) / 10 })) : [filaVacia()]);
           setManual(true);
         }
       } catch (e) { if (vivo) setError(e.message || String(e)); }
@@ -314,15 +317,18 @@ export function PaqueteEditor() {
 
   const vc = pq ? Number(pq.valor_credito) || 1 : 1;
   const validos = items.filter((it) => it.concepto.trim());
-  const creditosPiezas = validos.reduce((t, it) => t + Number(it.cantidad) * Number(it.creditos_unidad), 0);
-  const creditos = manual ? Number(pq?.creditos) || 0 : creditosPiezas;
+  const meses = Number(pq?.meses) || 12;
+  const creditosMesPiezas = validos.reduce((t, it) => t + Number(it.cantidad_mes) * Number(it.creditos_unidad), 0);
+  const creditosMes = manual ? Number(pq?.creditos_mes) || 0 : creditosMesPiezas;
+  const creditos = creditosMes * meses; // total del paquete en toda la vigencia
   const lista = Math.round(creditos * vc);
   const precio = Math.round(lista * (1 - (Number(pq?.descuento) || 0)));
+  const precioMes = Math.round(precio / meses);
   const horasMes = useMemo(() => {
     const out = {};
-    validos.forEach((it) => { if (it.area !== 'externo') out[it.area] = (out[it.area] || 0) + (Number(it.cantidad) * Number(it.horas_unidad)) / (Number(pq?.meses) || 12); });
+    validos.forEach((it) => { if (it.area !== 'externo') out[it.area] = (out[it.area] || 0) + Number(it.cantidad_mes) * Number(it.horas_unidad); });
     return out;
-  }, [items, pq?.meses]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
   // Capacidad sin este paquete y con él (si ya está activo, no se cuenta dos veces).
   const capSin = d && pq ? calcularCapacidad(d, {}, nuevo ? null : id) : null;
   const capConEste = d && pq ? calcularCapacidad(d, horasMes, nuevo ? null : id) : null;
@@ -362,7 +368,7 @@ export function PaqueteEditor() {
     setGuardando(true); setError('');
     try {
       const campos = {
-        nombre: pq.nombre.trim(), cliente_id: pq.cliente_id || null, estado, creditos, valor_credito: vc,
+        nombre: pq.nombre.trim(), cliente_id: pq.cliente_id || null, estado, creditos, creditos_mes: creditosMes, valor_credito: vc,
         descuento: Number(pq.descuento) || 0, precio, meses: Number(pq.meses) || 12, inicio: pq.inicio || null, notas: pq.notas || '',
       };
       let pid = id;
@@ -377,12 +383,12 @@ export function PaqueteEditor() {
       const { data: viejos } = nuevo ? { data: [] } : await supabase.from('paquete_items').select('id').eq('paquete_id', pid);
       const { error: ei } = await supabase.from('paquete_items').insert(validos.map((it, i) => ({
         paquete_id: pid, posicion: i, servicio_id: it.servicio_id || null, concepto: it.concepto.trim(),
-        cantidad: Number(it.cantidad) || 1, creditos_unidad: Number(it.creditos_unidad) || 0, horas_unidad: Number(it.horas_unidad) || 0, area: it.area || 'diseno',
+        cantidad_mes: Number(it.cantidad_mes) || 1, cantidad: (Number(it.cantidad_mes) || 1) * meses, creditos_unidad: Number(it.creditos_unidad) || 0, horas_unidad: Number(it.horas_unidad) || 0, area: it.area || 'diseno',
       })));
       if (ei) throw ei;
       if (viejos?.length) await supabase.from('paquete_items').delete().in('id', viejos.map((v) => v.id));
       setSucio(false);
-      setPq((p) => ({ ...p, estado, creditos }));
+      setPq((p) => ({ ...p, estado, creditos, creditos_mes: creditosMes }));
       setManual(true);
       setAviso(estado === 'activo' && pq.estado !== 'activo' ? 'Paquete activado: ya cuenta en la capacidad del equipo.' : 'Paquete guardado.');
       if (nuevo) navigate(`/creditos/${pid}`, { replace: true });
@@ -399,7 +405,7 @@ export function PaqueteEditor() {
   };
 
   const cliente = d.clientes.find((c) => c.id === pq.cliente_id)?.nombre || '';
-  const equivalencias = servicios.map((s) => ({ s, cr: creditosDe(s, vc) })).filter((x) => x.cr > 0 && x.cr <= creditos).slice(0, 12);
+  const equivalencias = servicios.map((s) => ({ s, cr: creditosDe(s, vc) })).filter((x) => x.cr > 0 && x.cr <= creditosMes).slice(0, 12);
   const alerta = Number(d.ajustes.alerta_capacidad);
   const fin = pq.inicio ? (() => { const f = new Date(pq.inicio + 'T12:00:00'); f.setMonth(f.getMonth() + (Number(pq.meses) || 12)); f.setDate(f.getDate() - 1); return f.toISOString().slice(0, 10); })() : '';
 
@@ -409,7 +415,7 @@ export function PaqueteEditor() {
         <div>
           <span className="eyebrow"><Link to="/creditos">← Créditos</Link></span>
           <h1>{nuevo ? 'Nuevo paquete' : pq.nombre || 'Paquete'}</h1>
-          <p>Elige las piezas a las que tiene derecho el cliente. Los créditos y el precio se calculan solos; puedes redondear los créditos a vender.</p>
+          <p>Elige cuántas piezas al mes tiene el cliente. El Hub totaliza por mes y por toda la vigencia, con créditos y precio; puedes redondear los créditos al mes.</p>
         </div>
         <div className="row-inline wrap">
           {!nuevo && <span className={'chip est-pq-' + pq.estado}>{ETIQUETA[pq.estado]}</span>}
@@ -450,7 +456,7 @@ export function PaqueteEditor() {
         <h3>Piezas a las que tiene derecho</h3>
         <div className="tabla-wrap">
           <table className="tabla items tabla-pq">
-            <thead><tr><th>Pieza</th><th className="num">Cantidad</th><th className="num">Créditos c/u</th><th className="num">Créditos</th><th className="num">Horas equipo</th><th aria-label="Quitar" /></tr></thead>
+            <thead><tr><th>Pieza</th><th className="num">Por mes</th><th className="num">Total ({meses} {meses === 1 ? 'mes' : 'meses'})</th><th className="num">Créditos c/u</th><th className="num">Créditos al mes</th><th className="num">Créditos total</th><th className="num">Horas al mes</th><th aria-label="Quitar" /></tr></thead>
             <tbody>
               {items.map((it) => (
                 <tr key={it.k}>
@@ -463,14 +469,28 @@ export function PaqueteEditor() {
                       })}
                     </select>
                   </td>
-                  <td className="num"><input type="number" min="0.5" step="0.5" aria-label="Cantidad" value={it.cantidad} onChange={(e) => cambiarItem(it.k, { cantidad: e.target.value })} /></td>
+                  <td className="num"><input type="number" min="0.5" step="0.5" aria-label="Piezas por mes" value={it.cantidad_mes} onChange={(e) => cambiarItem(it.k, { cantidad_mes: e.target.value })} /></td>
+                  <td className="num">{num1(Number(it.cantidad_mes) * meses)}</td>
                   <td className="num"><input type="number" min="0" step="0.5" aria-label="Créditos por pieza" value={it.creditos_unidad} onChange={(e) => cambiarItem(it.k, { creditos_unidad: e.target.value })} /></td>
-                  <td className="num"><b>{num1(Number(it.cantidad) * Number(it.creditos_unidad))}</b></td>
-                  <td className="num">{it.area === 'externo' ? <span className="muted">externo</span> : `${num1(Number(it.cantidad) * Number(it.horas_unidad))} h`}</td>
+                  <td className="num"><b>{num1(Number(it.cantidad_mes) * Number(it.creditos_unidad))}</b></td>
+                  <td className="num">{num1(Number(it.cantidad_mes) * Number(it.creditos_unidad) * meses)}</td>
+                  <td className="num">{it.area === 'externo' ? <span className="muted">externo</span> : `${num1(Number(it.cantidad_mes) * Number(it.horas_unidad))} h`}</td>
                   <td><button type="button" className="icon-btn danger" aria-label="Quitar pieza" onClick={() => { setItems((a) => (a.length > 1 ? a.filter((x) => x.k !== it.k) : [filaVacia()])); setSucio(true); }}>×</button></td>
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr className="fila-total">
+                <td>Total</td>
+                <td className="num">{num1(validos.reduce((t, it) => t + Number(it.cantidad_mes), 0))} piezas</td>
+                <td className="num">{num1(validos.reduce((t, it) => t + Number(it.cantidad_mes), 0) * meses)} piezas</td>
+                <td />
+                <td className="num">{num1(creditosMesPiezas)}</td>
+                <td className="num">{num1(creditosMesPiezas * meses)}</td>
+                <td className="num">{num1(Object.values(horasMes).reduce((t, h) => t + h, 0))} h</td>
+                <td />
+              </tr>
+            </tfoot>
           </table>
         </div>
         <button type="button" className="btn-dashed" onClick={() => setItems((a) => [...a, filaVacia()])}>+ Agregar pieza</button>
@@ -479,24 +499,27 @@ export function PaqueteEditor() {
       <section className="block no-print">
         <div className="totales">
           <div className="grid3 pq-precio">
-            <label className="field">Créditos a vender
-              <input type="number" min="0" step="1" value={manual ? pq.creditos : creditosPiezas} onChange={(e) => { setManual(true); cambiarPq('creditos', e.target.value); }} />
+            <label className="field">Créditos al mes a vender
+              <input type="number" min="0" step="1" value={manual ? pq.creditos_mes : creditosMesPiezas} onChange={(e) => { setManual(true); cambiarPq('creditos_mes', e.target.value); }} />
             </label>
             <label className="field">Valor del crédito<DineroInput value={pq.valor_credito} onChange={(v) => cambiarPq('valor_credito', v)} /></label>
             <label className="field">Descuento (%)<input type="number" min="0" max="90" step="1" value={Math.round((Number(pq.descuento) || 0) * 100)} onChange={(e) => cambiarPq('descuento', Number(e.target.value) / 100)} /></label>
           </div>
           <dl>
-            <div><dt>Créditos de las piezas</dt><dd>{num1(creditosPiezas)}</dd></div>
-            {manual && Math.abs(creditos - creditosPiezas) > 0.01 && (
-              <div><dt>{creditos > creditosPiezas ? 'Créditos libres para otras piezas' : 'Faltan créditos para las piezas'}</dt><dd>{num1(Math.abs(creditos - creditosPiezas))}</dd></div>
+            <div><dt>Créditos de las piezas al mes</dt><dd>{num1(creditosMesPiezas)}</dd></div>
+            {manual && Math.abs(creditosMes - creditosMesPiezas) > 0.01 && (
+              <div><dt>{creditosMes > creditosMesPiezas ? 'Créditos libres al mes para otras piezas' : 'Faltan créditos al mes para las piezas'}</dt><dd>{num1(Math.abs(creditosMes - creditosMesPiezas))}</dd></div>
             )}
+            <div><dt>Créditos al mes</dt><dd>{num1(creditosMes)}</dd></div>
+            <div><dt>Créditos del paquete ({num1(creditosMes)} × {meses} {meses === 1 ? 'mes' : 'meses'})</dt><dd>{num1(creditos)}</dd></div>
             <div><dt>Valor de lista ({num1(creditos)} × {cop(vc)})</dt><dd>{cop(lista)}</dd></div>
             {Number(pq.descuento) > 0 && <div><dt>Descuento {pct(pq.descuento)}</dt><dd>− {cop(lista - precio)}</dd></div>}
-            <div className="gran"><dt>Precio del paquete (sin IVA)</dt><dd>{cop(precio)}</dd></div>
+            <div className="gran"><dt>Valor mensual (sin IVA)</dt><dd>{cop(precioMes)}</dd></div>
+            <div className="gran"><dt>Total del paquete (sin IVA)</dt><dd>{cop(precio)}</dd></div>
             <div><dt>Cada crédito le sale a</dt><dd>{cop(creditos ? precio / creditos : 0)}</dd></div>
           </dl>
         </div>
-        {manual && !nuevo && Math.abs(creditos - creditosPiezas) > 0.01 && <button type="button" className="btn-dashed" onClick={() => { setManual(false); setSucio(true); }}>Usar los créditos de las piezas ({num1(creditosPiezas)})</button>}
+        {manual && Math.abs(creditosMes - creditosMesPiezas) > 0.01 && <button type="button" className="btn-dashed" onClick={() => { setManual(false); setSucio(true); }}>Usar los créditos de las piezas ({num1(creditosMesPiezas)} al mes)</button>}
         <label className="field">Notas para el cliente (salen en el PDF)<textarea rows={3} value={pq.notas} onChange={(e) => cambiarPq('notas', e.target.value)} placeholder="Ej.: Los créditos no usados no se acumulan al siguiente periodo." /></label>
       </section>
 
@@ -526,9 +549,9 @@ export function PaqueteEditor() {
 
       {equivalencias.length > 0 && (
         <section className="block no-print">
-          <h3>Con {num1(creditos)} créditos el cliente podría pedir, por ejemplo</h3>
+          <h3>Con {num1(creditosMes)} créditos al mes el cliente podría pedir cada mes, por ejemplo</h3>
           <div className="equivalencias">
-            {equivalencias.map(({ s, cr }) => <span key={s.id}><b>{miles(Math.floor(creditos / cr))}</b> {s.nombre}</span>)}
+            {equivalencias.map(({ s, cr }) => <span key={s.id}><b>{miles(Math.floor(creditosMes / cr))}</b> {s.nombre}</span>)}
           </div>
         </section>
       )}
@@ -550,25 +573,27 @@ export function PaqueteEditor() {
         <h2 style={{ margin: '0 0 4px' }}>{pq.nombre}</h2>
         {cliente && <p style={{ margin: '0 0 16px' }}>Para: <b>{cliente}</b></p>}
         <p style={{ margin: '0 0 16px' }}>
-          <b>{num1(creditos)} créditos</b> · vigencia de {pq.meses} {Number(pq.meses) === 1 ? 'mes' : 'meses'}
+          <b>{num1(creditosMes)} créditos al mes</b> ({num1(creditos)} en total) · vigencia de {meses} {meses === 1 ? 'mes' : 'meses'}
           {pq.inicio ? ` (del ${fechaLarga(pq.inicio)} al ${fechaLarga(fin)})` : ''}
         </p>
         <h3>Piezas incluidas</h3>
         <table className="tabla">
-          <thead><tr><th>Pieza</th><th className="num">Cantidad</th><th className="num">Créditos</th></tr></thead>
-          <tbody>{validos.map((it) => <tr key={it.k}><td>{it.concepto}</td><td className="num">{num1(it.cantidad)}</td><td className="num">{num1(Number(it.cantidad) * Number(it.creditos_unidad))}</td></tr>)}</tbody>
+          <thead><tr><th>Pieza</th><th className="num">Por mes</th><th className="num">Total vigencia</th><th className="num">Créditos al mes</th></tr></thead>
+          <tbody>{validos.map((it) => <tr key={it.k}><td>{it.concepto}</td><td className="num">{num1(it.cantidad_mes)}</td><td className="num">{num1(Number(it.cantidad_mes) * meses)}</td><td className="num">{num1(Number(it.cantidad_mes) * Number(it.creditos_unidad))}</td></tr>)}</tbody>
         </table>
         <dl className="hoja-tot" style={{ marginTop: 16 }}>
-          <div><dt>Total créditos</dt><dd>{num1(creditos)}</dd></div>
-          <div className="gran"><dt>Inversión (más IVA)</dt><dd>{cop(precio)}</dd></div>
+          <div><dt>Créditos al mes</dt><dd>{num1(creditosMes)}</dd></div>
+          <div><dt>Créditos en toda la vigencia</dt><dd>{num1(creditos)}</dd></div>
+          <div><dt>Inversión mensual (más IVA)</dt><dd>{cop(precioMes)}</dd></div>
+          <div className="gran"><dt>Inversión total (más IVA)</dt><dd>{cop(precio)}</dd></div>
         </dl>
         {equivalencias.length > 0 && (
           <>
             <h3 style={{ marginTop: 20 }}>Cómo puedes usar tus créditos</h3>
-            <p style={{ margin: '0 0 8px' }}>Los créditos se descuentan según la pieza que pidas. Como referencia, con {num1(creditos)} créditos puedes pedir:</p>
+            <p style={{ margin: '0 0 8px' }}>Los créditos se descuentan según la pieza que pidas. Como referencia, con tus {num1(creditosMes)} créditos de cada mes puedes pedir:</p>
             <table className="tabla">
               <thead><tr><th>Pieza</th><th className="num">Créditos c/u</th><th className="num">Hasta</th></tr></thead>
-              <tbody>{equivalencias.map(({ s, cr }) => <tr key={s.id}><td>{s.nombre}</td><td className="num">{num1(cr)}</td><td className="num">{miles(Math.floor(creditos / cr))}</td></tr>)}</tbody>
+              <tbody>{equivalencias.map(({ s, cr }) => <tr key={s.id}><td>{s.nombre}</td><td className="num">{num1(cr)}</td><td className="num">{miles(Math.floor(creditosMes / cr))}</td></tr>)}</tbody>
             </table>
           </>
         )}
