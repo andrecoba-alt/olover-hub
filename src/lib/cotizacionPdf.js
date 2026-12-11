@@ -214,15 +214,29 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
     texto(l, M, y + 4.6);
     y += alto;
   };
-  // Ejemplo de lo que el cliente puede obtener con sus créditos (líneas con puntos guía)
+  // Ejemplo de lo que el cliente puede obtener con sus créditos (líneas con puntos guía).
+  // Si no cabe con el aire normal, se compacta para que todo quede en la misma hoja.
   if (ejemplo && ejemplo.length) {
-    const altoCaja2 = 5.5 + ejemplo.length * 6.4; // mismo aire arriba y abajo del texto
-    const altoEj = 4.3 + altoCaja2 + 19.1;
-    if (y + altoEj > PIE - 30) { doc.addPage(); y = 20; }
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+    const altoTexto = (t) => 7 + doc.splitTextToSize(t, DER - M).length * 3.8;
+    const condTxt = [ajustes.condiciones, `Esta ${etiquetaDoc.toLowerCase()} tiene una validez de ${ajustes.validez_dias} días calendario desde su fecha de emisión.`].filter(Boolean).join(' ');
+    const resto = (cot.notas && cot.notas.trim() ? altoTexto(cot.notas.trim()) : 0) + altoTexto(condTxt);
+    const medidas = (compacto) => {
+      const paso = compacto ? 5.6 : 6.4;
+      const caja = (compacto ? 4.5 : 5.5) + ejemplo.length * paso;
+      const antes = conCreditos ? (compacto ? 10 : 20.2) : 9;
+      const despues = compacto ? 6 : 19.1;
+      return { paso, caja, antes, despues, total: antes + 4.3 + caja + despues + resto, primera: compacto ? 6.5 : 7.4 };
+    };
+    // 1) todo en la hoja con aire normal; 2) todo compacto; 3) el ejemplo se queda con el plan y notas/condiciones pasan a la otra hoja
+    let m = medidas(false);
+    if (finTotales + m.total > PIE - 2) m = medidas(true);
+    y = finTotales + m.antes;
+    if (y + 4.3 + m.caja > PIE - 4) { doc.addPage(); m = medidas(false); y = 20; }
     etiqueta('Ejemplo de lo que puedes obtener con tus créditos', M, y);
     y += 4.3;
-    rell(CELESTE); doc.roundedRect(M, y, DER - M, altoCaja2, 2.5, 2.5, 'F');
-    let yy = y + 7.4;
+    rell(CELESTE); doc.roundedRect(M, y, DER - M, m.caja, 2.5, 2.5, 'F');
+    let yy = y + m.primera;
     ejemplo.forEach((e) => {
       const xNum = M + 6;
       doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); fijar(NAVY);
@@ -236,16 +250,15 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
       doc.setFont('helvetica', 'bold'); texto(crTxt, DER - 6, yy, { align: 'right' });
       // puntos guía azules entre el nombre y los créditos
       const x1 = xNom + doc.getTextWidth(nombre) + 2.5;
-      doc.setFont('helvetica', 'bold');
       const x2 = DER - 6 - doc.getTextWidth(crTxt) - 2.5;
       if (x2 > x1) { doc.setLineDashPattern([0.9, 0.9], 0); trazo(AZUL); doc.setLineWidth(0.25); doc.line(x1, yy - 0.6, x2, yy - 0.6); doc.setLineDashPattern([], 0); }
-      yy += 6.4;
+      yy += m.paso;
     });
-    y += altoCaja2 + 19.1;
+    y += m.caja + m.despues;
   }
   if (cot.notas && cot.notas.trim()) bloque('Notas', cot.notas.trim());
   const condiciones = [ajustes.condiciones, `Esta ${etiquetaDoc.toLowerCase()} tiene una validez de ${ajustes.validez_dias} días calendario desde su fecha de emisión.`].filter(Boolean).join(' ');
-  bloque('Condiciones', condiciones, true);
+  bloque('Condiciones', condiciones, doc.getNumberOfPages() === 1); // en una segunda hoja va seguido de las notas
 
   // ---------- Pie de página ----------
   const paginas = doc.getNumberOfPages();
