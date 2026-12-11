@@ -483,3 +483,9 @@ button { cursor: pointer; }
 .equivalencias b { font-size: 15px; margin-right: 4px; }
 .danger-txt { color: var(--danger); }
 .tabla-pq td.num input { max-width: 110px; min-width: 70px; text-align: right; }
+.presupuesto-res { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.presupuesto-res > div { border-radius: 14px; background: var(--soft); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.presupuesto-res > div:first-child { background: #EEF6C8; }
+.presupuesto-res small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.presupuesto-res b { font-size: 26px; letter-spacing: -0.02em; }
+.presupuesto-res .neg { background: #FCE3D9; } .presupuesto-res .neg b { color: #A2330C; }

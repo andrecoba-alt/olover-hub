@@ -79,3 +79,6 @@ drop policy if exists paquete_items_admin on public.paquete_items;
 create policy credito_ajustes_admin on public.credito_ajustes for all to authenticated using (public.es_admin()) with check (public.es_admin());
 create policy paquetes_admin        on public.paquetes        for all to authenticated using (public.es_admin()) with check (public.es_admin());
 create policy paquete_items_admin   on public.paquete_items   for all to authenticated using (public.es_admin()) with check (public.es_admin());
+
+-- Valor de la propuesta (si se escribe, los créditos salen del presupuesto)
+alter table public.paquetes add column if not exists presupuesto numeric(14,0);
