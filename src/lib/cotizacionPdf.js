@@ -216,13 +216,13 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
   };
   // Ejemplo de lo que el cliente puede obtener con sus créditos (líneas con puntos guía)
   if (ejemplo && ejemplo.length) {
-    const altoCaja2 = 7.9 + ejemplo.length * 6.4;
-    const altoEj = 4.3 + altoCaja2 + 16.7;
+    const altoCaja2 = 5.5 + ejemplo.length * 6.4; // mismo aire arriba y abajo del texto
+    const altoEj = 4.3 + altoCaja2 + 19.1;
     if (y + altoEj > PIE - 30) { doc.addPage(); y = 20; }
     etiqueta('Ejemplo de lo que puedes obtener con tus créditos', M, y);
     y += 4.3;
     rell(CELESTE); doc.roundedRect(M, y, DER - M, altoCaja2, 2.5, 2.5, 'F');
-    let yy = y + 4.9;
+    let yy = y + 7.4;
     ejemplo.forEach((e) => {
       const xNum = M + 6;
       doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); fijar(NAVY);
@@ -241,7 +241,7 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
       if (x2 > x1) { doc.setLineDashPattern([0.9, 0.9], 0); trazo(AZUL); doc.setLineWidth(0.25); doc.line(x1, yy - 0.6, x2, yy - 0.6); doc.setLineDashPattern([], 0); }
       yy += 6.4;
     });
-    y += altoCaja2 + 16.7;
+    y += altoCaja2 + 19.1;
   }
   if (cot.notas && cot.notas.trim()) bloque('Notas', cot.notas.trim());
   const condiciones = [ajustes.condiciones, `Esta ${etiquetaDoc.toLowerCase()} tiene una validez de ${ajustes.validez_dias} días calendario desde su fecha de emisión.`].filter(Boolean).join(' ');
