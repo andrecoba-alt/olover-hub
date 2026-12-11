@@ -272,7 +272,6 @@ function Capacidad({ d }) {
 // ---- Editor de paquete ------------------------------------------------------------------
 
 let clave = 0;
-const filaVacia = () => ({ k: ++clave, servicio_id: '', concepto: '', cantidad: 1, creditos_unidad: 0, horas_unidad: 0, area: 'diseno' });
 
 export function PaqueteEditor() {
   const { id } = useParams();
@@ -280,7 +279,8 @@ export function PaqueteEditor() {
   const navigate = useNavigate();
   const [d, setD] = useState(null);
   const [pq, setPq] = useState(null);
-  const [items, setItems] = useState([filaVacia()]);
+  const [items, setItems] = useState([]);
+  const [menu, setMenu] = useState(false); // menú para elegir servicios y sus créditos
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -302,7 +302,7 @@ export function PaqueteEditor() {
           const { data: its } = await supabase.from('paquete_items').select('*').eq('paquete_id', id).order('posicion');
           if (!vivo) return;
           setPq({ ...data, cliente_id: data.cliente_id || '', inicio: data.inicio || '', presupuesto: data.presupuesto ?? '' });
-          setItems(its && its.length ? its.map((x) => ({ k: ++clave, ...x, servicio_id: x.servicio_id || '' })) : [filaVacia()]);
+          setItems((its || []).map((x) => ({ k: ++clave, ...x, servicio_id: x.servicio_id || '' })));
         }
       } catch (e) { if (vivo) setError(e.message || String(e)); }
     })();
@@ -338,11 +338,6 @@ export function PaqueteEditor() {
   const servicios = d.servicios.filter((s) => s.activo && s.en_paquetes);
   const cambiarPq = (campo, valor) => { setPq((p) => ({ ...p, [campo]: valor })); setSucio(true); };
   const cambiarItem = (k, parche) => { setItems((arr) => arr.map((it) => (it.k === k ? { ...it, ...parche } : it))); setSucio(true); };
-  const elegir = (k, sid) => {
-    const s = servicios.find((x) => x.id === sid);
-    if (!s) { cambiarItem(k, { servicio_id: '', concepto: '' }); return; }
-    cambiarItem(k, { servicio_id: s.id, concepto: s.nombre, creditos_unidad: creditosDe(s, vc), horas_unidad: Number(s.horas) || 0, area: s.area || 'diseno' });
-  };
 
   const agregarCliente = async () => {
     const nombre = (nuevoCliente || '').trim().replace(/\s+/g, ' ');
@@ -362,7 +357,7 @@ export function PaqueteEditor() {
 
   const guardar = async (estado = pq.estado) => {
     if (!pq.nombre.trim()) { setError('Ponle un nombre al paquete.'); return; }
-    if (!validos.length && !porPresupuesto) { setError('Agrega al menos una pieza o escribe el valor de la propuesta.'); return; }
+    if (!(creditosPiezas > 0) && !porPresupuesto) { setError('Pon cantidades a las piezas o escribe el valor de la propuesta.'); return; }
     if (!(creditos > 0)) { setError('El paquete quedó sin créditos.'); return; }
     setGuardando(true); setError('');
     try {
@@ -382,7 +377,7 @@ export function PaqueteEditor() {
       const { data: viejos } = nuevo ? { data: [] } : await supabase.from('paquete_items').select('id').eq('paquete_id', pid);
       const { error: ei } = await supabase.from('paquete_items').insert(validos.map((it, i) => ({
         paquete_id: pid, posicion: i, servicio_id: it.servicio_id || null, concepto: it.concepto.trim(),
-        cantidad: Number(it.cantidad) || 1, creditos_unidad: Number(it.creditos_unidad) || 0, horas_unidad: Number(it.horas_unidad) || 0, area: it.area || 'diseno',
+        cantidad: Math.max(0, Number(it.cantidad) || 0), creditos_unidad: Number(it.creditos_unidad) || 0, horas_unidad: Number(it.horas_unidad) || 0, area: it.area || 'diseno',
       })));
       if (ei) throw ei;
       if (viejos?.length) await supabase.from('paquete_items').delete().in('id', viejos.map((v) => v.id));
@@ -409,6 +404,7 @@ export function PaqueteEditor() {
   validos.forEach((it) => { if (Number(it.creditos_unidad) > 0 && !elegidas.some((e) => e.s.nombre === it.concepto)) elegidas.push({ s: { id: it.k, nombre: it.concepto }, cr: Number(it.creditos_unidad) }); });
   const catalogo = elegidas.length ? elegidas : servicios.map((s) => ({ s, cr: creditosDe(s, vc) }));
   const equivalencias = catalogo.filter((x) => x.cr > 0 && x.cr <= baseEq).slice(0, 12);
+  const conCantidad = validos.filter((it) => Number(it.cantidad) > 0);
   const eqHoja = catalogo.filter((x) => x.cr > 0 && x.cr <= creditos).slice(0, 12);
   const actualizarTarifas = () => {
     setItems((arr) => arr.map((it) => {
@@ -483,51 +479,72 @@ export function PaqueteEditor() {
 
       <section className="block no-print">
         <div className="row-inline between wrap">
-          <h3>Piezas a las que tiene derecho</h3>
-          {validos.some((it) => it.servicio_id) && <button type="button" className="btn btn-light btn-sm" onClick={actualizarTarifas}>Actualizar con las tarifas en créditos actuales</button>}
+          <h3>Servicios del paquete</h3>
+          <div className="row-inline wrap">
+            {validos.some((it) => it.servicio_id) && <button type="button" className="btn btn-light btn-sm" onClick={actualizarTarifas}>Traer créditos de Tarifas</button>}
+            <button type="button" className="btn btn-dark btn-sm" onClick={() => setMenu(true)}>Elegir servicios</button>
+          </div>
         </div>
-        <div className="tabla-wrap">
-          <table className="tabla items tabla-pq">
-            <thead><tr><th>Pieza</th><th className="num">Cantidad</th><th className="num">Créditos c/u</th><th className="num">Créditos</th><th className="num">Valor c/u</th><th className="num">Valor total</th><th className="num">Horas equipo</th><th aria-label="Quitar" /></tr></thead>
-            <tbody>
-              {items.map((it) => (
-                <tr key={it.k}>
-                  <td>
-                    <select aria-label="Pieza" value={it.servicio_id} onChange={(e) => elegir(it.k, e.target.value)}>
-                      <option value="">{it.concepto && !it.servicio_id ? it.concepto : '— Elige una pieza —'}</option>
-                      {Object.keys(AREAS).map((area) => {
-                        const deArea = servicios.filter((s) => (s.area || 'diseno') === area);
-                        return deArea.length ? <optgroup key={area} label={AREAS[area].label}>{deArea.map((s) => <option key={s.id} value={s.id}>{s.nombre} · {creditosDe(s, vc)} cr</option>)}</optgroup> : null;
-                      })}
-                    </select>
-                  </td>
-                  <td className="num"><input type="number" min="0.5" step="0.5" aria-label="Cantidad" value={it.cantidad} onChange={(e) => cambiarItem(it.k, { cantidad: e.target.value })} /></td>
-                  <td className="num"><input type="number" min="0" step="0.5" aria-label="Créditos por pieza" value={it.creditos_unidad} onChange={(e) => cambiarItem(it.k, { creditos_unidad: e.target.value })} /></td>
-                  <td className="num"><b>{num1(Number(it.cantidad) * Number(it.creditos_unidad))}</b></td>
-                  <td className="num">{cop(valorDe(it.creditos_unidad))}</td>
-                  <td className="num"><b>{cop(valorDe(Number(it.cantidad) * Number(it.creditos_unidad)))}</b></td>
-                  <td className="num">{it.area === 'externo' ? <span className="muted">externo</span> : `${num1(Number(it.cantidad) * Number(it.horas_unidad))} h`}</td>
-                  <td><button type="button" className="icon-btn danger" aria-label="Quitar pieza" onClick={() => { setItems((a) => (a.length > 1 ? a.filter((x) => x.k !== it.k) : [filaVacia()])); setSucio(true); }}>×</button></td>
-                </tr>
-              ))}
-            </tbody>
-            {validos.length > 0 && (
-              <tfoot>
-                <tr className="fila-total">
-                  <td>Total de las piezas</td>
-                  <td className="num">{num1(validos.reduce((t, it) => t + Number(it.cantidad), 0))}</td>
-                  <td />
-                  <td className="num">{num1(creditosPiezas)}</td>
-                  <td />
-                  <td className="num">{cop(valorDe(creditosPiezas))}</td>
-                  <td colSpan={2} />
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-        <button type="button" className="btn-dashed" onClick={() => setItems((a) => [...a, filaVacia()])}>+ Agregar pieza</button>
+        {!validos.length ? (
+          <div className="empty">Aún no hay servicios. Dale <b>Elegir servicios</b>, marca los que le interesan al cliente y ponle a cada uno cuántos créditos consume.</div>
+        ) : (
+          <div className="tabla-wrap">
+            <table className="tabla items tabla-pq">
+              <thead><tr>
+                <th>Servicio</th><th className="num">Créditos c/u</th><th className="num">Valor c/u</th>
+                {porPresupuesto && <th className="num">Le alcanza para</th>}
+                <th className="num">Cantidad <small>(opcional)</small></th><th className="num">Créditos</th><th className="num">Valor total</th><th className="num">Horas equipo</th><th aria-label="Quitar" />
+              </tr></thead>
+              <tbody>
+                {validos.map((it) => {
+                  const cant = Number(it.cantidad) || 0;
+                  const cr = Number(it.creditos_unidad) || 0;
+                  return (
+                    <tr key={it.k}>
+                      <td>{it.concepto}</td>
+                      <td className="num"><input type="number" min="0" step="0.5" aria-label={`Créditos de ${it.concepto}`} value={it.creditos_unidad} onChange={(e) => cambiarItem(it.k, { creditos_unidad: e.target.value })} /></td>
+                      <td className="num">{cop(valorDe(cr))}</td>
+                      {porPresupuesto && <td className="num">{cr > 0 ? `${miles(Math.floor(creditos / cr))}` : '—'}</td>}
+                      <td className="num"><input type="number" min="0" step="0.5" placeholder="—" aria-label={`Cantidad de ${it.concepto}`} value={cant || ''} onChange={(e) => cambiarItem(it.k, { cantidad: e.target.value })} /></td>
+                      <td className="num"><b>{cant ? num1(cant * cr) : '—'}</b></td>
+                      <td className="num"><b>{cant ? cop(valorDe(cant * cr)) : '—'}</b></td>
+                      <td className="num">{it.area === 'externo' ? <span className="muted">externo</span> : cant ? `${num1(cant * Number(it.horas_unidad))} h` : '—'}</td>
+                      <td><button type="button" className="icon-btn danger" aria-label={`Quitar ${it.concepto}`} onClick={() => { setItems((a) => a.filter((x) => x.k !== it.k)); setSucio(true); }}>×</button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              {creditosPiezas > 0 && (
+                <tfoot>
+                  <tr className="fila-total">
+                    <td>Total con cantidades</td>
+                    <td /><td />
+                    {porPresupuesto && <td />}
+                    <td className="num">{num1(validos.reduce((t, it) => t + (Number(it.cantidad) || 0), 0))}</td>
+                    <td className="num">{num1(creditosPiezas)}</td>
+                    <td className="num">{cop(valorDe(creditosPiezas))}</td>
+                    <td colSpan={2} />
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        )}
+        <p className="muted">Los créditos que pongas aquí aplican solo a este cliente. La cantidad es opcional: déjala vacía si el cliente puede pedir lo que quiera del menú con sus créditos.</p>
       </section>
+      {menu && (
+        <MenuServicios
+          servicios={servicios} vc={vc} valorDe={valorDe} items={validos}
+          cerrar={() => setMenu(false)}
+          aplicar={(elegidos) => {
+            setItems((actual) => elegidos.map(({ s: sv, cr }) => {
+              const ya = actual.find((it) => it.servicio_id === sv.id);
+              return ya ? { ...ya, creditos_unidad: cr } : { k: ++clave, servicio_id: sv.id, concepto: sv.nombre, cantidad: 0, creditos_unidad: cr, horas_unidad: Number(sv.horas) || 0, area: sv.area || 'diseno' };
+            }).concat(actual.filter((it) => !it.servicio_id)));
+            setSucio(true); setMenu(false);
+          }}
+        />
+      )}
 
       <section className="block no-print">
         <div className="totales">
@@ -598,10 +615,10 @@ export function PaqueteEditor() {
           <b>{num1(creditos)} créditos</b> · vigencia de {pq.meses} {Number(pq.meses) === 1 ? 'mes' : 'meses'}
           {pq.inicio ? ` (del ${fechaLarga(pq.inicio)} al ${fechaLarga(fin)})` : ''}
         </p>
-        {validos.length > 0 && <h3>Piezas incluidas</h3>}
-        {validos.length > 0 && <table className="tabla">
+        {conCantidad.length > 0 && <h3>Piezas incluidas</h3>}
+        {conCantidad.length > 0 && <table className="tabla">
           <thead><tr><th>Pieza</th><th className="num">Cantidad</th><th className="num">Créditos c/u</th><th className="num">Créditos</th><th className="num">Valor c/u</th><th className="num">Valor total</th></tr></thead>
-          <tbody>{validos.map((it) => <tr key={it.k}><td>{it.concepto}</td><td className="num">{num1(it.cantidad)}</td><td className="num">{num1(it.creditos_unidad)}</td><td className="num">{num1(Number(it.cantidad) * Number(it.creditos_unidad))}</td><td className="num">{cop(valorDe(it.creditos_unidad))}</td><td className="num">{cop(valorDe(Number(it.cantidad) * Number(it.creditos_unidad)))}</td></tr>)}</tbody>
+          <tbody>{conCantidad.map((it) => <tr key={it.k}><td>{it.concepto}</td><td className="num">{num1(it.cantidad)}</td><td className="num">{num1(it.creditos_unidad)}</td><td className="num">{num1(Number(it.cantidad) * Number(it.creditos_unidad))}</td><td className="num">{cop(valorDe(it.creditos_unidad))}</td><td className="num">{cop(valorDe(Number(it.cantidad) * Number(it.creditos_unidad)))}</td></tr>)}</tbody>
         </table>}
         {porPresupuesto && restantes > 0 && <p style={{ margin: '8px 0 0' }}>Además de estas piezas, te quedan <b>{num1(restantes)} créditos</b> libres para lo que necesites.</p>}
         <dl className="hoja-tot" style={{ marginTop: 16 }}>
@@ -622,5 +639,59 @@ export function PaqueteEditor() {
       </div>
       {aviso && <div className="toast no-print" role="status">{aviso}</div>}
     </>
+  );
+}
+
+// Menú para escoger los servicios del paquete y cuántos créditos consume cada uno para este cliente.
+function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar }) {
+  const [buscar, setBuscar] = useState('');
+  const [sel, setSel] = useState(() => {
+    const m = {};
+    items.forEach((it) => { if (it.servicio_id) m[it.servicio_id] = String(it.creditos_unidad); });
+    return m;
+  });
+  const marcar = (sv, on) => setSel((m) => { const n = { ...m }; if (on) n[sv.id] = String(creditosDe(sv, vc)); else delete n[sv.id]; return n; });
+  const visibles = servicios.filter((sv) => sv.nombre.toLowerCase().includes(buscar.toLowerCase()));
+  const cuantos = Object.keys(sel).length;
+  const listo = () => aplicar(servicios.filter((sv) => sv.id in sel).map((sv) => ({ s: sv, cr: Number(sel[sv.id]) || 0 })));
+  return (
+    <div className="modal-fondo" onMouseDown={(e) => e.target === e.currentTarget && cerrar()}>
+      <div className="modal menu-servicios" role="dialog" aria-modal="true" aria-label="Elegir servicios del paquete">
+        <div className="modal-head"><h2 style={{ flex: 1 }}>Elegir servicios</h2><button type="button" className="icon-btn" onClick={cerrar} aria-label="Cerrar">×</button></div>
+        <p className="muted">Marca los servicios que le interesan al cliente y escribe cuántos créditos consume cada uno para él.</p>
+        <input className="menu-buscar" aria-label="Buscar servicio" placeholder="Buscar servicio…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+        <div className="menu-lista">
+          {Object.keys(AREAS).map((area) => {
+            const deArea = visibles.filter((sv) => (sv.area || 'diseno') === area);
+            if (!deArea.length) return null;
+            return (
+              <div key={area}>
+                <h3 className="ini-sub">{AREAS[area].label}</h3>
+                {deArea.map((sv) => {
+                  const on = sv.id in sel;
+                  return (
+                    <div key={sv.id} className={'menu-fila' + (on ? ' on' : '')}>
+                      <label className="check"><input type="checkbox" checked={on} onChange={(e) => marcar(sv, e.target.checked)} /> {sv.nombre}</label>
+                      {on ? (
+                        <span className="menu-cr">
+                          <input type="number" min="0" step="0.5" aria-label={`Créditos de ${sv.nombre}`} value={sel[sv.id]} onChange={(e) => setSel((m) => ({ ...m, [sv.id]: e.target.value }))} />
+                          <small>créditos · {cop(valorDe(Number(sel[sv.id]) || 0))}</small>
+                        </span>
+                      ) : <small className="muted">{creditosDe(sv, vc)} cr en Tarifas</small>}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+        <div className="actions">
+          <span className="muted">{cuantos} {cuantos === 1 ? 'servicio elegido' : 'servicios elegidos'}</span>
+          <span style={{ flex: 1 }} />
+          <button type="button" className="btn btn-light" onClick={cerrar}>Cancelar</button>
+          <button type="button" className="btn btn-dark" onClick={listo}>Usar estos servicios</button>
+        </div>
+      </div>
+    </div>
   );
 }

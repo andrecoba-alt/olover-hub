@@ -82,3 +82,7 @@ create policy paquete_items_admin   on public.paquete_items   for all to authent
 
 -- Valor de la propuesta (si se escribe, los créditos salen del presupuesto)
 alter table public.paquetes add column if not exists presupuesto numeric(14,0);
+
+-- La cantidad es opcional: 0 = el servicio está en el menú del cliente, sin cantidad fija
+alter table public.paquete_items drop constraint if exists paquete_items_cantidad_check;
+alter table public.paquete_items add constraint paquete_items_cantidad_check check (cantidad >= 0);
