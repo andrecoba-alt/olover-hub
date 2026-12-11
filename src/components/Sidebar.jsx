@@ -6,6 +6,7 @@ const ICON = {
   solicitudes: 'M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h5l1 3h6l1-3h5',
   cronograma: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   fees: 'M12 3a9 9 0 1 0 9 9h-9zM15 3.5A9 9 0 0 1 20.5 9H15z',
+  creditos: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM9 9.5c0-1.4 1.3-2.5 3-2.5s3 .9 3 2.2c0 2.8-6 1.6-6 4.6 0 1.3 1.3 2.2 3 2.2s3-1.1 3-2.5M12 5.5v1.5M12 17v1.5',
   cotizaciones: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5',
   facturacion: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',
   productividad: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
@@ -18,7 +19,7 @@ export const MODULOS = [
     { id: 'solicitudes', label: 'Solicitudes', to: '/solicitudes', solicitudes: true },
     { id: 'cronograma', label: 'Cronograma', to: '/cronograma' },
   ] },
-  { grupo: 'Clientes', admin: true, items: [{ id: 'fees', label: 'Fees y alcance', to: '/fees' }] },
+  { grupo: 'Clientes', admin: true, items: [{ id: 'fees', label: 'Fees y alcance', to: '/fees' }, { id: 'creditos', label: 'Créditos', to: '/creditos' }] },
   { grupo: 'Administración', admin: true, items: [
     { id: 'cotizaciones', label: 'Cotizaciones', to: '/cotizaciones' },
     { id: 'facturacion', label: 'Facturación', to: '/facturacion' },

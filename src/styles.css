@@ -451,3 +451,35 @@ button { cursor: pointer; }
 /* Cotizaciones: agregar cliente desde el formato */
 .cliente-nuevo { display: flex; gap: 6px; align-items: center; }
 .cliente-nuevo input { flex: 1; min-width: 0; }
+
+/* ===== Créditos ===== */
+.chip.est-pq-borrador { background: #EEEEF1; color: #45454D; }
+.chip.est-pq-activo { background: #EEF6C8; color: #3D4A06; }
+.chip.est-pq-terminado { background: #DFE9F8; color: #0D4A91; }
+.cabecera-pq { grid-template-columns: 2fr 1.4fr 0.8fr 1fr; }
+@media (max-width: 900px) { .cabecera-pq { grid-template-columns: 1fr 1fr; } }
+.tabla-creditos select, .tabla.items select { min-height: 38px; border: 1px solid #D9D9DE; border-radius: 9px; padding: 0 8px; font-size: 14px; background: #FFFFFF; width: 100%; min-width: 120px; }
+.tabla.items td:first-child select { min-width: 260px; }
+.tabla-creditos td .num input, .tabla-creditos input[type='number'] { min-width: 80px; max-width: 110px; text-align: right; }
+.pq-precio { flex: 1; min-width: 300px; align-self: flex-start; }
+.cap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.cap-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+.cap-card h3 { margin: 0; font-size: 16px; }
+.cap-card dl { margin: 0; }
+.cap-card dl div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; }
+.cap-card dt { color: var(--muted); }
+.cap-card dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cap-card .gran { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; font-size: 15px; }
+.cap-head { display: flex; align-items: baseline; justify-content: space-between; }
+.cap-pct { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.cap-barra { position: relative; height: 12px; border-radius: 6px; background: var(--soft); overflow: visible; display: block; }
+.cap-barra > span { display: block; height: 100%; border-radius: 6px; }
+.cap-barra > span.baja { background: var(--lime); }
+.cap-barra > span.media { background: #F2B544; }
+.cap-barra > span.alta { background: #E8623A; }
+.cap-barra > i { position: absolute; top: -3px; width: 2px; height: 18px; background: var(--ink-2); border-radius: 1px; }
+.equivalencias { display: flex; flex-wrap: wrap; gap: 8px; }
+.equivalencias span { font-size: 13px; background: var(--soft); border-radius: 10px; padding: 7px 11px; }
+.equivalencias b { font-size: 15px; margin-right: 4px; }
+.danger-txt { color: var(--danger); }
+.tabla-pq td.num input { max-width: 110px; min-width: 70px; text-align: right; }
