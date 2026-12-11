@@ -535,6 +535,7 @@ export function PaqueteEditor() {
       {menu && (
         <MenuServicios
           servicios={servicios} vc={vc} valorDe={valorDe} items={validos}
+          alCrear={(sv) => setD((x) => ({ ...x, servicios: [...x.servicios.filter((y) => y.id !== sv.id), sv] }))}
           cerrar={() => setMenu(false)}
           aplicar={(elegidos) => {
             setItems((actual) => elegidos.map(({ s: sv, cr }) => {
@@ -643,8 +644,32 @@ export function PaqueteEditor() {
 }
 
 // Menú para escoger los servicios del paquete y cuántos créditos consume cada uno para este cliente.
-function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar }) {
+function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar, alCrear }) {
   const [buscar, setBuscar] = useState('');
+  const [nuevo, setNuevo] = useState(null); // formulario de servicio nuevo; null = cerrado
+  const [creando, setCreando] = useState(false);
+  const [errorNuevo, setErrorNuevo] = useState('');
+  const crear = async () => {
+    const nombre = (nuevo.nombre || '').trim().replace(/\s+/g, ' ');
+    const cr = Number(nuevo.creditos) || 0;
+    if (!nombre) { setErrorNuevo('Escribe el nombre del servicio.'); return; }
+    if (!(cr > 0)) { setErrorNuevo('Ponle cuántos créditos consume.'); return; }
+    setCreando(true); setErrorNuevo('');
+    const campos = {
+      nombre, valor: nuevo.valor === '' || nuevo.valor === null ? Math.round(cr * vc) : Math.round(Number(nuevo.valor) || 0),
+      creditos: cr, horas: Number(nuevo.horas) || 0, area: nuevo.area, en_paquetes: true, activo: true,
+    };
+    const { data: todos } = await supabase.from('servicios').select('id, nombre, posicion');
+    const existe = (todos || []).find((x) => x.nombre.toLowerCase() === nombre.toLowerCase());
+    const r = existe
+      ? await supabase.from('servicios').update(campos).eq('id', existe.id).select('*').single()
+      : await supabase.from('servicios').insert({ ...campos, posicion: Math.max(0, ...(todos || []).map((x) => x.posicion || 0)) + 1 }).select('*').single();
+    setCreando(false);
+    if (r.error) { setErrorNuevo('No se pudo crear: ' + r.error.message); return; }
+    alCrear(r.data);
+    setSel((m) => ({ ...m, [r.data.id]: String(cr) }));
+    setNuevo(null);
+  };
   const [sel, setSel] = useState(() => {
     const m = {};
     items.forEach((it) => { if (it.servicio_id) m[it.servicio_id] = String(it.creditos_unidad); });
@@ -685,6 +710,30 @@ function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar }) {
             );
           })}
         </div>
+        {nuevo === null ? (
+          <button type="button" className="btn-dashed" onClick={() => { setNuevo({ nombre: buscar, creditos: '', area: 'diseno', horas: '', valor: '' }); setErrorNuevo(''); }}>+ Crear servicio nuevo</button>
+        ) : (
+          <div className="menu-nuevo">
+            <h3 className="ini-sub">Servicio nuevo</h3>
+            <div className="menu-nuevo-campos">
+              <label className="field">Nombre<input autoFocus value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} placeholder="Ej.: Video vertical 15 seg" /></label>
+              <label className="field">Créditos<input type="number" min="0" step="0.5" value={nuevo.creditos} onChange={(e) => setNuevo({ ...nuevo, creditos: e.target.value })} /></label>
+              <label className="field">Área
+                <select value={nuevo.area} onChange={(e) => setNuevo({ ...nuevo, area: e.target.value })}>
+                  {Object.entries(AREAS).map(([k, a]) => <option key={k} value={k}>{k === 'externo' ? 'Externo' : a.label}</option>)}
+                </select>
+              </label>
+              <label className="field">Horas del equipo<input type="number" min="0" step="0.5" value={nuevo.horas} disabled={nuevo.area === 'externo'} onChange={(e) => setNuevo({ ...nuevo, horas: e.target.value })} placeholder="Ej.: 3" /></label>
+              <label className="field">Valor en tarifas (opcional)<DineroInput value={nuevo.valor} placeholder={miles(Math.round((Number(nuevo.creditos) || 0) * vc))} onChange={(v) => setNuevo({ ...nuevo, valor: v })} /></label>
+            </div>
+            <p className="muted">Queda guardado en tus tarifas: lo puedes usar en otros paquetes y en Cotizaciones. Si dejas vacío el valor, se usa créditos × {cop(vc)}.</p>
+            {errorNuevo && <div className="alert" role="alert">{errorNuevo}</div>}
+            <div className="row-inline">
+              <button type="button" className="btn btn-dark btn-sm" disabled={creando} onClick={crear}>{creando ? 'Creando…' : 'Crear y elegir'}</button>
+              <button type="button" className="btn btn-light btn-sm" onClick={() => setNuevo(null)}>Cancelar</button>
+            </div>
+          </div>
+        )}
         <div className="actions">
           <span className="muted">{cuantos} {cuantos === 1 ? 'servicio elegido' : 'servicios elegidos'}</span>
           <span style={{ flex: 1 }} />
