@@ -39,9 +39,9 @@ export const nombreArchivoPdf = (cot) =>
  * items: [{ concepto, precio, cantidad, notas, link }]
  * ajustes: datos de OLOVER (empresa_*, condiciones, validez_dias)
  */
-export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo, marca }) {
+export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo, marca, etiquetaDoc = 'Cotización' }) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
-  doc.setProperties({ title: `Cotización ${cot.consecutivo}`, author: ajustes.empresa_nombre || 'OLOVER Studio' });
+  doc.setProperties({ title: `${etiquetaDoc} ${cot.consecutivo}`, author: ajustes.empresa_nombre || 'OLOVER Studio' });
 
   const fijar = (color) => doc.setTextColor(color[0], color[1], color[2]);
   const rell = (color) => doc.setFillColor(color[0], color[1], color[2]);
@@ -59,7 +59,7 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
   }
   else { doc.setFont('helvetica', 'bold'); doc.setFontSize(18); fijar(NAVY); texto('OLOVER', M, 26); }
 
-  etiqueta('Cotización', DER, 19, { align: 'right' });
+  etiqueta(etiquetaDoc, DER, 19, { align: 'right' });
   doc.setFont('helvetica', 'bold'); doc.setFontSize(21); fijar(NAVY); texto(cot.consecutivo, DER, 28.5, { align: 'right' });
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); fijar(GRIS);
   texto(`${fechaLarga(cot.fecha)}  ·  Válida por ${ajustes.validez_dias} días`, DER, 34, { align: 'right' });
@@ -135,10 +135,10 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
     const unit = Number(it.precio) || 0;
     const cant = Number(it.cantidad) || 0;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); fijar(NAVY);
-    texto(cantidad(cant), X.cant, y + 6.3, { align: 'right' });
+    texto(it.soloReferencia ? '—' : cantidad(cant), X.cant, y + 6.3, { align: 'right' });
     texto(cop(unit), X.unit, y + 6.3, { align: 'right' });
     doc.setFont('helvetica', 'bold');
-    texto(cop(unit * cant), X.total, y + 6.3, { align: 'right' });
+    texto(it.soloReferencia ? '—' : cop(unit * cant), X.total, y + 6.3, { align: 'right' });
 
     y += alto;
     trazo(LINEA); doc.setLineWidth(0.2); doc.line(M, y, DER, y);
@@ -195,7 +195,7 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
     y += alto;
   };
   if (cot.notas && cot.notas.trim()) bloque('Notas', cot.notas.trim());
-  const condiciones = [ajustes.condiciones, `Esta cotización tiene una validez de ${ajustes.validez_dias} días calendario desde su fecha de emisión.`].filter(Boolean).join(' ');
+  const condiciones = [ajustes.condiciones, `Esta ${etiquetaDoc.toLowerCase()} tiene una validez de ${ajustes.validez_dias} días calendario desde su fecha de emisión.`].filter(Boolean).join(' ');
   bloque('Condiciones', condiciones, true);
 
   // ---------- Pie de página ----------

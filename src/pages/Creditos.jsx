@@ -423,6 +423,47 @@ export function PaqueteEditor() {
     } catch (e) { setError('No se pudo guardar: ' + (e.message || e)); } finally { setGuardando(false); }
   };
 
+  // PDF de un solo plan con el formato de la cotización
+  const armarPdfPlan = async () => {
+    const [{ generarCotizacionPdf, cargarLogo, cargarMarca }, aj] = await Promise.all([
+      import('../lib/cotizacionPdf.js'), supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
+    ]);
+    const [logo, marca] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null)]);
+    const crTxt = (n) => `${num1(n)} ${Number(n) === 1 ? 'crédito' : 'créditos'}`;
+    const filas = validos.map((it) => ({
+      concepto: it.concepto,
+      notas: [`${crTxt(it.creditos_unidad)} c/u`, it.descripcion].filter(Boolean).join(' · '),
+      precio: valorDe(it.creditos_unidad),
+      cantidad: Number(it.cantidad) || 0,
+      soloReferencia: !(Number(it.cantidad) > 0),
+    }));
+    if (porPresupuesto && restantes > 0.05) {
+      filas.push({ concepto: 'Créditos libres para otros servicios del plan', notas: 'Se usan en lo que necesites, según los créditos de cada servicio.', precio: Math.round(valorCreditoReal), cantidad: Math.round(restantes * 10) / 10 });
+    }
+    // Ajuste de redondeo para que la suma cuadre exacto con el precio del plan
+    const suma = filas.reduce((t, f) => t + f.precio * f.cantidad, 0);
+    if (Math.abs(precio - suma) >= 1 && Math.abs(precio - suma) < 1000 * filas.length) filas.push({ concepto: 'Ajuste por redondeo', precio: precio - suma, cantidad: 1 });
+    const vigencia = `${pq.meses} ${Number(pq.meses) === 1 ? 'mes' : 'meses'}`;
+    const notas = [
+      `Plan de ${crTxt(creditos)} con vigencia de ${vigencia}${pq.inicio ? ` (del ${fechaLarga(pq.inicio)} al ${fechaLarga(fin)})` : ''}. Los créditos se descuentan según el servicio que pidas; las cantidades son una guía.`,
+      pq.notas,
+    ].filter(Boolean).join('\n');
+    const cot = { consecutivo: 'Plan de créditos', fecha: hoyBogota(), titulo: pq.nombre, atencion: '', prioridad_urgente: false, recargo: 0, iva: Number(aj.data?.iva ?? 0.19), notas };
+    const ajustes = { ...(aj.data || {}), condiciones: (aj.data?.condiciones || '').replace(/esta cotización/gi, 'este plan') };
+    return { doc: generarCotizacionPdf({ cot, items: filas, clienteNombre: cliente, ajustes, logo, marca, etiquetaDoc: 'Propuesta' }), nombre: `Plan de créditos ${cliente} ${pq.nombre}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 80) + '.pdf' };
+  };
+  const verPdfPlan = async () => {
+    const ventana = window.open('', '_blank');
+    try {
+      const { doc, nombre } = await armarPdfPlan();
+      if (ventana) ventana.location.href = URL.createObjectURL(doc.output('blob'));
+      else doc.save(nombre);
+    } catch (e) { if (ventana) ventana.close(); setError('No se pudo armar el PDF: ' + (e.message || e)); }
+  };
+  const descargarPdfPlan = async () => {
+    try { const { doc, nombre } = await armarPdfPlan(); doc.save(nombre); } catch (e) { setError('No se pudo armar el PDF: ' + (e.message || e)); }
+  };
+
   // Paquete suelto → propuesta con este paquete como primera opción, para sumar otros planes y compararlos.
   const compararPlanes = async () => {
     if (sucio) await guardar();
@@ -474,7 +515,8 @@ export function PaqueteEditor() {
           {!nuevo && <span className={'chip est-pq-' + pq.estado}>{ETIQUETA[pq.estado]}</span>}
           {!nuevo && !pq.propuesta_id && <button type="button" className="btn btn-light" disabled={guardando} onClick={compararPlanes}>+ Agregar otro plan para comparar</button>}
           {!nuevo && pq.propuesta_id && <Link className="btn btn-light" to={`/creditos/propuesta/${pq.propuesta_id}`}>Ver propuesta y PDF comparativo</Link>}
-          <button type="button" className="btn btn-light" onClick={() => window.print()} disabled={nuevo || sucio} title={nuevo || sucio ? 'Guarda primero' : ''}>Imprimir / PDF para el cliente</button>
+          <button type="button" className="btn btn-light" onClick={verPdfPlan} disabled={nuevo || sucio} title={nuevo || sucio ? 'Guarda primero' : ''}>Ver PDF del plan</button>
+          <button type="button" className="btn btn-light" onClick={descargarPdfPlan} disabled={nuevo || sucio} title={nuevo || sucio ? 'Guarda primero' : ''}>Descargar PDF</button>
           <button type="button" className="btn btn-dark" disabled={guardando} onClick={() => guardar()}>{guardando ? 'Guardando…' : 'Guardar'}</button>
         </div>
       </header>
