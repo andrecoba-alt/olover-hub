@@ -582,3 +582,18 @@ button { cursor: pointer; }
 .fee-leyenda i.fee-res { background: repeating-linear-gradient(45deg, #3d7bd9 0 3px, #7fa8e8 3px 6px); }
 .fin-tabla input.fin-pct { width: 64px; min-height: 32px; margin-left: 6px; text-align: right; }
 .fin-libre.neg { background: var(--danger-bg); border-color: transparent !important; }
+/* Capacidad real */
+.cap-ded { border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; }
+.cap-tabla th, .cap-tabla td { text-align: center; }
+.cap-tabla th:first-child, .cap-tabla td:first-child { text-align: left; }
+.cap-tabla input[type="number"] { width: 68px; min-height: 34px; text-align: center; border: 1px solid #D9D9DE; border-radius: 8px; font-size: 13px; }
+.cap-tabla input.cap-est { color: #9A9AA3; font-style: italic; }
+.cap-quien { display: inline-flex; gap: 6px; align-items: center; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink); white-space: nowrap; }
+.cap-off { opacity: 0.4; }
+.cap-tot { background: var(--soft); white-space: nowrap; }
+.cap-ded-col { background: #eef7d2; }
+.cap-fila-config td { background: #fafafb; font-size: 13px; }
+.cap-uso { display: flex; flex-direction: column; gap: 6px; }
+.tabla-creditos td.equiv { white-space: nowrap; }
+.tabla-creditos td.equiv input { width: 64px; margin-right: 6px; }
+.tabla-creditos td.equiv select { max-width: 190px; min-height: 36px; border: 1px solid #D9D9DE; border-radius: 9px; font-size: 12px; }

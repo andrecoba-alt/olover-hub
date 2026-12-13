@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase.js';
 import { cop, fechaLarga, hoyBogota, miles } from '../lib/moneda.js';
 import DineroInput from '../components/DineroInput.jsx';
+import { horasServicio, modeloCapacidad } from '../lib/capacidad.js';
 
 export const AREAS = {
   diseno: { label: 'Diseño', agenda: 'disenadores' },
@@ -32,45 +33,58 @@ export const creditosDe = (s, valorCredito) => {
 
 async function cargarDatos() {
   const desde = new Date(Date.now() - SEMANAS * 7 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-  const [a, s, c, p, it, pe, ho, pr] = await Promise.all([
+  const [a, s, c, p, it, pe, ho, pr, cp, ct, cf] = await Promise.all([
     supabase.from('credito_ajustes').select('*').eq('id', 1).single(),
     supabase.from('servicios').select('*').order('posicion').order('nombre'),
     supabase.from('clientes').select('id, nombre').eq('activo', true).order('posicion'),
     supabase.from('paquetes').select('*, clientes(nombre)').order('created_at', { ascending: false }),
-    supabase.from('paquete_items').select('paquete_id, cantidad, horas_unidad, area'),
+    supabase.from('paquete_items').select('paquete_id, servicio_id, cantidad, horas_unidad, area'),
     supabase.from('personas').select('id, nombre, agenda_id').eq('activo', true),
     supabase.from('horarios').select('persona_id, horas, fecha, tareas!inner(eliminada_at)').gte('fecha', desde).lte('fecha', hoyBogota()).is('tareas.eliminada_at', null).limit(10000),
     supabase.from('propuestas_creditos').select('*, clientes(nombre)').order('created_at', { ascending: false }),
+    supabase.from('capacidad_personas').select('*'),
+    supabase.from('capacidad_tasas').select('*'),
+    supabase.from('capacidad_familias').select('*').order('orden'),
   ]);
   const e = a.error || s.error || c.error || p.error || it.error || pe.error || ho.error;
   if (e) throw e;
-  return { ajustes: a.data, servicios: s.data, clientes: c.data, paquetes: p.data, items: it.data, personas: pe.data, horarios: ho.data, propuestas: pr.error ? [] : pr.data };
+  const d = { ajustes: a.data, servicios: s.data, clientes: c.data, paquetes: p.data, items: it.data, personas: pe.data, horarios: ho.data, propuestas: pr.error ? [] : pr.data,
+    capPersonas: cp.error ? [] : cp.data, tasas: ct.error ? [] : ct.data, familias: cf.error ? [] : cf.data };
+  d.modelo = modeloCapacidad(d);
+  return d;
 }
 
-// Capacidad por área: horas al mes disponibles, ya agendadas (ritmo actual) y comprometidas en paquetes activos.
+// Capacidad por área con datos reales: horas de producción de las personas incluidas × % del equipo para planes.
+// Se compara con las horas al mes que piden los planes activos (y el que estás armando).
 function calcularCapacidad(d, extra = {}, excluirPaquete = null) {
-  const factorMes = 30.4 / (SEMANAS * 7);
+  const m = d.modelo;
+  const ded = Number(d.ajustes.dedicacion ?? 0.5);
   const activos = new Set(d.paquetes.filter((p) => p.estado === 'activo' && p.id !== excluirPaquete).map((p) => p.id));
   const mesesDe = Object.fromEntries(d.paquetes.map((p) => [p.id, p.meses || 12]));
-  const agendaDe = Object.fromEntries(d.personas.map((p) => [p.id, p.agenda_id]));
+  const svDe = Object.fromEntries(d.servicios.map((s) => [s.id, s]));
   const out = {};
   AREAS_EQUIPO.forEach((area) => {
-    const agenda = AREAS[area].agenda;
-    const personas = d.personas.filter((p) => p.agenda_id === agenda).length;
-    const capacidad = personas * Number(d.ajustes.horas_mes_persona);
-    const agendado = d.horarios.filter((h) => agendaDe[h.persona_id] === agenda).reduce((t, h) => t + Number(h.horas), 0) * factorMes;
+    const A = m.areas[area];
+    const capacidad = A.horasProd * ded;
     const paquetes = d.items.filter((i) => activos.has(i.paquete_id) && i.area === area)
-      .reduce((t, i) => t + (Number(i.cantidad) * Number(i.horas_unidad)) / mesesDe[i.paquete_id], 0);
+      .reduce((t, i) => {
+        const sv = svDe[i.servicio_id];
+        const h = sv && sv.familia ? horasServicio(sv, m) : Number(i.horas_unidad);
+        return t + (Number(i.cantidad) * h) / mesesDe[i.paquete_id];
+      }, 0);
     const nuevo = extra[area] || 0;
-    const usado = agendado + paquetes + nuevo;
-    const ratio = d.servicios.filter((s) => s.activo && s.en_paquetes && s.area === area && Number(s.horas) > 0);
-    const credPorHora = ratio.length ? ratio.reduce((t, s) => t + creditosDe(s, d.ajustes.valor_credito), 0) / ratio.reduce((t, s) => t + Number(s.horas), 0) : 0;
+    const usado = paquetes + nuevo;
     const libre = Math.max(0, capacidad - usado);
+    const ratio = d.servicios.filter((s) => s.activo && s.en_paquetes && s.area === area && horasServicio(s, m) > 0);
+    const credPorHora = ratio.length ? ratio.reduce((t, s) => t + creditosDe(s, d.ajustes.valor_credito), 0) / ratio.reduce((t, s) => t + horasServicio(s, m), 0) : 0;
+    const exceso = Math.max(0, usado - capacidad);
     out[area] = {
-      personas, capacidad, agendado, paquetes, nuevo, usado, libre,
+      personas: A.personas, capacidad, agendado: 0, paquetes, nuevo, usado, libre, dedicacion: ded,
       ocupacion: capacidad ? usado / capacidad : (usado > 0 ? 9.99 : 0),
       creditosLibres: Math.floor(libre * credPorHora),
-      faltan: Math.max(0, usado - capacidad * Number(d.ajustes.alerta_capacidad)),
+      faltan: exceso,
+      // personas nuevas para cubrir el exceso, si cada una dedicara el mismo % a planes
+      personasFaltan: exceso > 0 ? Math.ceil(exceso / Math.max(1, A.horasPersona * ded)) : 0,
     };
   });
   return out;
@@ -120,7 +134,7 @@ export default function Creditos() {
       {!d && !error && <div className="empty">Cargando…</div>}
       {d && tab === 'paquetes' && <ListaPaquetes d={d} />}
       {d && tab === 'tarifas' && <TarifasCreditos d={d} recargar={recargar} />}
-      {d && tab === 'capacidad' && <Capacidad d={d} />}
+      {d && tab === 'capacidad' && <Capacidad d={d} recargar={recargar} />}
     </>
   );
 }
@@ -206,6 +220,11 @@ function TarifasCreditos({ d, recargar }) {
         if ('area' in p) parche.area = p.area;
         if ('en_paquetes' in p) parche.en_paquetes = p.en_paquetes;
         if ('descripcion' in p) parche.descripcion = (p.descripcion || '').trim();
+        if ('familia' in p) parche.familia = p.familia || null;
+        if ('equivalencia' in p) parche.equivalencia = p.equivalencia === '' || p.equivalencia === null ? null : Number(p.equivalencia);
+        // con tipo de pieza, las horas salen de la capacidad real del equipo
+        const svN = { ...d.servicios.find((x) => x.id === id), ...parche };
+        if (svN.familia) { const h = horasServicio(svN, d.modelo); if (h > 0) parche.horas = Math.round(h * 10) / 10; }
         const { error: e } = await supabase.from('servicios').update(parche).eq('id', id);
         if (e) throw e;
       }
@@ -225,10 +244,9 @@ function TarifasCreditos({ d, recargar }) {
         <h3>Valor del crédito</h3>
         <div className="grid3">
           <label className="field">1 crédito equivale a (COP, sin IVA)<DineroInput value={aj.valor_credito} onChange={(v) => setAj({ ...aj, valor_credito: v })} /></label>
-          <label className="field">Horas productivas al mes por persona<input type="number" min="1" step="1" value={aj.horas_mes_persona} onChange={(e) => setAj({ ...aj, horas_mes_persona: e.target.value })} /></label>
           <label className="field">Avisar cuando el equipo pase de (%)<input type="number" min="10" max="100" step="5" value={Math.round(aj.alerta_capacidad * 100)} onChange={(e) => setAj({ ...aj, alerta_capacidad: Number(e.target.value) / 100 })} /></label>
         </div>
-        <p className="muted">Si dejas vacíos los créditos de un servicio, se calculan solos: su valor ÷ {cop(vc)}. Escribe un número para fijarlo a mano. Las horas son las que el equipo tarda en producir esa pieza; empiezan como un estimado, ajústalas a la realidad.</p>
+        <p className="muted">Si dejas vacíos los créditos de un servicio, se calculan solos: su valor ÷ {cop(vc)}. Escribe un número para fijarlo a mano. Cada servicio equivale a un número de piezas de un tipo (por ejemplo, una animación de 3 minutos = 3,5 animaciones de 1 minuto); sus horas salen solas de lo que saca el equipo en la pestaña Capacidad del equipo.</p>
       </section>
 
       <section className="block">
@@ -241,7 +259,7 @@ function TarifasCreditos({ d, recargar }) {
         </div>
         <div className="tabla-wrap">
           <table className="tabla items tabla-creditos">
-            <thead><tr><th>Servicio</th><th>Descripción para el cliente</th><th className="num">Valor</th><th className="num">Créditos</th><th className="num">Horas equipo</th><th>Área</th><th>En paquetes</th></tr></thead>
+            <thead><tr><th>Servicio</th><th>Descripción para el cliente</th><th className="num">Valor</th><th className="num">Créditos</th><th>Equivale a</th><th className="num">Horas equipo</th><th>Área</th><th>En paquetes</th></tr></thead>
             <tbody>
               {visibles.map((s) => {
                 const auto = Number(s.valor) > 0 ? Math.max(1, Math.round(Number(s.valor) / vc)) : 0;
@@ -252,7 +270,25 @@ function TarifasCreditos({ d, recargar }) {
                     <td><textarea rows={2} className="desc-input" aria-label={`Descripción de ${s.nombre}`} placeholder="Qué incluye, formatos, rondas de cambios…" value={valorDe(s, 'descripcion') ?? ''} onChange={(e) => editar(s.id, { descripcion: e.target.value })} /></td>
                     <td className="num">{cop(s.valor)}</td>
                     <td className="num"><input type="number" min="0" step="0.5" aria-label={`Créditos de ${s.nombre}`} placeholder={String(auto)} value={cr ?? ''} onChange={(e) => editar(s.id, { creditos: e.target.value })} /></td>
-                    <td className="num"><input type="number" min="0" step="0.5" aria-label={`Horas de ${s.nombre}`} value={valorDe(s, 'horas') ?? ''} onChange={(e) => editar(s.id, { horas: e.target.value })} /></td>
+                    <td className="equiv">
+                      {(() => {
+                        const area = valorDe(s, 'area');
+                        const fams = d.familias.filter((f) => f.area === area);
+                        if (!fams.length) return <span className="muted">—</span>;
+                        return (
+                          <>
+                            <input type="number" min="0" step="0.1" aria-label={`Equivalencia de ${s.nombre}`} value={valorDe(s, 'equivalencia') ?? ''} placeholder="1" onChange={(e) => editar(s.id, { equivalencia: e.target.value })} disabled={!valorDe(s, 'familia')} />
+                            <select aria-label={`Tipo de pieza de ${s.nombre}`} value={valorDe(s, 'familia') || ''} onChange={(e) => editar(s.id, { familia: e.target.value })}>
+                              <option value="">— Horas a mano —</option>
+                              {fams.map((f) => <option key={f.clave} value={f.clave}>{f.nombre}</option>)}
+                            </select>
+                          </>
+                        );
+                      })()}
+                    </td>
+                    <td className="num">{valorDe(s, 'familia')
+                      ? <span title="Sale de la capacidad real del equipo">{num1(horasServicio({ ...s, familia: valorDe(s, 'familia'), equivalencia: valorDe(s, 'equivalencia') }, d.modelo))} h</span>
+                      : <input type="number" min="0" step="0.5" aria-label={`Horas de ${s.nombre}`} value={valorDe(s, 'horas') ?? ''} onChange={(e) => editar(s.id, { horas: e.target.value })} />}</td>
                     <td>
                       <select aria-label={`Área de ${s.nombre}`} value={valorDe(s, 'area') || 'diseno'} onChange={(e) => editar(s.id, { area: e.target.value })}>
                         {Object.entries(AREAS).map(([k, a]) => <option key={k} value={k}>{k === 'externo' ? 'Externo' : a.label}</option>)}
@@ -271,36 +307,143 @@ function TarifasCreditos({ d, recargar }) {
   );
 }
 
-function Capacidad({ d }) {
-  const cap = calcularCapacidad(d);
+function Capacidad({ d, recargar }) {
+  const [cp, setCp] = useState(() => d.capPersonas.map((x) => ({ ...x })));
+  const [ts, setTs] = useState(() => d.tasas.map((x) => ({ ...x })));
+  const [ded, setDed] = useState(Number(d.ajustes.dedicacion ?? 0.5));
+  const [sucio, setSucio] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { setCp(d.capPersonas.map((x) => ({ ...x }))); setTs(d.tasas.map((x) => ({ ...x }))); setDed(Number(d.ajustes.dedicacion ?? 0.5)); setSucio(false); }, [d]);
+
+  const m = useMemo(() => modeloCapacidad({ capPersonas: cp, tasas: ts, familias: d.familias, personas: d.personas }), [cp, ts, d.familias, d.personas]);
+  const dTmp = useMemo(() => ({ ...d, modelo: m, ajustes: { ...d.ajustes, dedicacion: ded } }), [d, m, ded]);
+  const cap = calcularCapacidad(dTmp);
   const alerta = Number(d.ajustes.alerta_capacidad);
   const activos = d.paquetes.filter((p) => p.estado === 'activo');
+
+  const setPersona = (pid, cambio) => { setCp((arr) => arr.map((x) => (x.persona_id === pid ? { ...x, ...cambio } : x))); setSucio(true); };
+  const setTasa = (pid, fam, v) => {
+    setTs((arr) => {
+      const ya = arr.find((t) => t.persona_id === pid && t.familia === fam);
+      return ya ? arr.map((t) => (t === ya ? { ...t, piezas_mes: v, estimado: false } : t)) : [...arr, { persona_id: pid, familia: fam, piezas_mes: v, estimado: false }];
+    });
+    setSucio(true);
+  };
+  const tasaObj = (pid, fam) => ts.find((t) => t.persona_id === pid && t.familia === fam);
+
+  const guardar = async () => {
+    setGuardando(true); setMsg('');
+    try {
+      const r1 = await supabase.from('capacidad_personas').upsert(cp.map(({ persona_id, area, incluir, horas_mes, productivo, notas }) => ({ persona_id, area, incluir, horas_mes: Number(horas_mes) || 0, productivo: Number(productivo) || 0, notas: notas || '' })));
+      if (r1.error) throw r1.error;
+      const r2 = await supabase.from('capacidad_tasas').upsert(ts.map(({ persona_id, familia, piezas_mes, estimado }) => ({ persona_id, familia, piezas_mes: Number(piezas_mes) || 0, estimado: !!estimado })));
+      if (r2.error) throw r2.error;
+      const r3 = await supabase.from('credito_ajustes').update({ dedicacion: ded }).eq('id', 1);
+      if (r3.error) throw r3.error;
+      // Las horas de cada servicio pasan a ser las reales del equipo
+      const cambios = d.servicios.filter((s) => s.familia).map((s) => ({ id: s.id, h: Math.round(horasServicio(s, m) * 10) / 10 })).filter((x) => x.h > 0);
+      for (const c of cambios) { const r = await supabase.from('servicios').update({ horas: c.h }).eq('id', c.id); if (r.error) throw r.error; }
+      setSucio(false); setMsg('Capacidad guardada. Las horas de cada servicio en Tarifas ya son las reales del equipo.');
+      recargar();
+    } catch (e) { setMsg('No se pudo guardar: ' + (e.message || e)); }
+    setGuardando(false);
+  };
+
   return (
     <>
-      <p className="muted">Capacidad = personas de cada agenda × {miles(d.ajustes.horas_mes_persona)} horas productivas al mes. “Agendado” es el ritmo real del cronograma en las últimas {SEMANAS} semanas; “Paquetes” son las horas al mes de los {activos.length} paquetes activos. Sumarlos da una proyección prudente: lo de un paquete activo también aparece en el cronograma cuando se agenda.</p>
-      <div className="cap-grid">
-        {AREAS_EQUIPO.map((area) => {
-          const c = cap[area];
-          return (
-            <div key={area} className="card cap-card">
-              <div className="cap-head"><h3>{AREAS[area].label}</h3><span className="cap-pct">{pct(c.ocupacion)}</span></div>
-              <Barra ocupacion={c.ocupacion} alerta={alerta} />
-              <dl>
-                <div><dt>Personas</dt><dd>{c.personas}</dd></div>
-                <div><dt>Capacidad</dt><dd>{num1(c.capacidad)} h/mes</dd></div>
-                <div><dt>Agendado (ritmo actual)</dt><dd>{num1(c.agendado)} h/mes</dd></div>
-                <div><dt>Paquetes activos</dt><dd>{num1(c.paquetes)} h/mes</dd></div>
-                <div className="gran"><dt>Libre</dt><dd>{num1(c.libre)} h/mes</dd></div>
-              </dl>
-              {c.personas === 0
-                ? <p className="note nueva">No hay personas en esta agenda: todo lo que vendas aquí necesita a alguien nuevo o un proveedor.</p>
-                : c.ocupacion > alerta
-                  ? <p className="note nueva">Pasa del {pct(alerta)}. Para vender más aquí conviene sumar capacidad: faltan unas {num1(c.faltan)} h/mes (≈ {Math.max(1, Math.ceil(c.faltan / Number(d.ajustes.horas_mes_persona)))} persona{Math.ceil(c.faltan / Number(d.ajustes.horas_mes_persona)) > 1 ? 's' : ''}).</p>
-                  : <p className="note fee">Puedes vender unos <b>{miles(c.creditosLibres)} créditos al mes</b> más de {AREAS[area].label.toLowerCase()} antes de llenar al equipo.</p>}
+      <section className="block cap-ded">
+        <h3>¿Qué parte del equipo dedicas a planes y fees?</h3>
+        <div className="row-inline wrap" style={{ gap: 14 }}>
+          <input type="range" min="0" max="100" step="5" value={Math.round(ded * 100)} aria-label="Porcentaje del equipo para planes" onChange={(e) => { setDed(Number(e.target.value) / 100); setSucio(true); }} style={{ flex: 1, minWidth: 220, accentColor: '#20294a' }} />
+          <b style={{ fontSize: 26, minWidth: 70 }}>{pct(ded)}</b>
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>El resto del tiempo queda para trabajos sueltos, ajustes y lo que no está en un plan. Los números de abajo y la revisión de cada plan usan este %.</p>
+      </section>
+
+      {AREAS_EQUIPO.map((area) => {
+        const gente = m.gente.filter((g) => g.area === area);
+        const fams = d.familias.filter((f) => f.area === area);
+        const incl = gente.filter((g) => g.incluir);
+        const c = cap[area];
+        if (!gente.length) return null;
+        return (
+          <section key={area} className="block cap-area">
+            <div className="cap-head"><h3>{AREAS[area].label} <small>· {incl.length} persona{incl.length === 1 ? '' : 's'} · {num1(m.areas[area].horasProd)} h de producción al mes</small></h3></div>
+
+            <div className="tabla-wrap">
+              <table className="tabla items cap-tabla">
+                <thead>
+                  <tr>
+                    <th>Tipo de pieza<br /><small className="muted" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 500 }}>piezas al mes si se dedicara solo a eso</small></th>
+                    {gente.map((g) => (
+                      <th key={g.persona_id} className={g.incluir ? '' : 'cap-off'}>
+                        <label className="cap-quien"><input type="checkbox" checked={g.incluir} onChange={(e) => setPersona(g.persona_id, { incluir: e.target.checked })} /> {g.nombre}</label>
+                      </th>
+                    ))}
+                    <th className="cap-tot">Equipo<br />al 100 %</th>
+                    <th className="cap-tot cap-ded-col">Con el<br />{pct(ded)}</th>
+                    <th className="cap-tot">Horas<br />por pieza</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fams.map((f) => {
+                    const F = m.fam[f.clave];
+                    return (
+                      <tr key={f.clave}>
+                        <td><b>{f.nombre}</b></td>
+                        {gente.map((g) => {
+                          const t = tasaObj(g.persona_id, f.clave);
+                          return (
+                            <td key={g.persona_id} className={g.incluir ? '' : 'cap-off'}>
+                              <input type="number" min="0" step="0.5" aria-label={`${f.nombre} al mes de ${g.nombre}`} className={t?.estimado ? 'cap-est' : ''} title={t?.estimado ? 'Valor estimado de arranque: cámbialo por el real' : ''}
+                                value={t ? t.piezas_mes : ''} onChange={(e) => setTasa(g.persona_id, f.clave, e.target.value)} />
+                            </td>
+                          );
+                        })}
+                        <td className="cap-tot">{num1(F?.piezasMes)}</td>
+                        <td className="cap-tot cap-ded-col"><b>{num1((F?.piezasMes || 0) * ded)}</b></td>
+                        <td className="cap-tot">{F?.horasPorPieza ? `${num1(F.horasPorPieza)} h` : '—'}</td>
+                      </tr>
+                    );
+                  })}
+                  <tr className="cap-fila-config">
+                    <td>Horas de trabajo al mes</td>
+                    {gente.map((g) => <td key={g.persona_id} className={g.incluir ? '' : 'cap-off'}><input type="number" min="0" step="4" aria-label={`Horas al mes de ${g.nombre}`} value={g.horas_mes} onChange={(e) => setPersona(g.persona_id, { horas_mes: e.target.value })} /></td>)}
+                    <td colSpan={3} className="muted" style={{ fontSize: 12 }}>160 h = 8 h × 20 días</td>
+                  </tr>
+                  <tr className="cap-fila-config">
+                    <td>% de su tiempo en producción</td>
+                    {gente.map((g) => <td key={g.persona_id} className={g.incluir ? '' : 'cap-off'}><input type="number" min="0" max="100" step="5" aria-label={`Porcentaje de producción de ${g.nombre}`} value={Math.round(Number(g.productivo) * 100)} onChange={(e) => setPersona(g.persona_id, { productivo: (Number(e.target.value) || 0) / 100 })} /></td>)}
+                    <td colSpan={3} className="muted" style={{ fontSize: 12 }}>Sin reuniones, revisiones ni coordinación</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
-          );
-        })}
-      </div>
+
+            <div className="cap-uso">
+              <Barra ocupacion={c.ocupacion} alerta={alerta} />
+              <p className="muted" style={{ margin: 0 }}>
+                Los {activos.length} plan{activos.length === 1 ? '' : 'es'} activo{activos.length === 1 ? '' : 's'} piden <b>{num1(c.paquetes)} h/mes</b> de {num1(c.capacidad)} h disponibles con el {pct(ded)} ({pct(c.ocupacion)}).
+              </p>
+              {c.ocupacion > 1
+                ? <p className="note nueva">Se pasa de la capacidad: faltan {num1(c.faltan)} h/mes, ≈ <b>{c.personasFaltan} persona{c.personasFaltan > 1 ? 's' : ''} más</b> con el mismo %.</p>
+                : c.ocupacion > alerta
+                  ? <p className="note nueva">Pasa del {pct(alerta)}: es momento de pensar en contratar.</p>
+                  : <p className="note fee">Aún caben unos <b>{miles(c.creditosLibres)} créditos al mes</b> de {AREAS[area].label.toLowerCase()}.</p>}
+            </div>
+          </section>
+        );
+      })}
+      <p className="muted" style={{ fontSize: 12 }}>Los números en gris claro son estimados de arranque (salen de las horas que había en Tarifas); al escribir el real quedan en negro. Cada servicio de Tarifas equivale a una cantidad de estas piezas (por ejemplo, una animación de 3 minutos ≈ 3,5 animaciones de 1 minuto), y con eso se calculan sus horas reales.</p>
+
+      {(sucio || msg) && (
+        <div className="barra-guardar">
+          <b>{sucio ? 'Cambios sin guardar' : msg}</b>
+          {sucio && <button type="button" className="btn btn-dark" disabled={guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar capacidad'}</button>}
+          {!sucio && <button type="button" className="btn btn-light" onClick={() => setMsg('')}>Cerrar</button>}
+        </div>
+      )}
     </>
   );
 }
@@ -372,6 +515,7 @@ export function PaqueteEditor() {
     validos.forEach((it) => { if (it.area !== 'externo') out[it.area] = (out[it.area] || 0) + (Number(it.cantidad) * Number(it.horas_unidad)) / (Number(pq?.meses) || 12); });
     return out;
   }, [items, pq?.meses]); // eslint-disable-line react-hooks/exhaustive-deps
+  const alertaHoras = d ? validos.some((it) => { const sv = d.servicios.find((x) => x.id === it.servicio_id); return sv?.familia && Math.abs(horasServicio(sv, d.modelo) - Number(it.horas_unidad)) > 0.25; }) : false;
   // Capacidad sin este paquete y con él (si ya está activo, no se cuenta dos veces).
   const capSin = d && pq ? calcularCapacidad(d, {}, nuevo ? null : id) : null;
   const capConEste = d && pq ? calcularCapacidad(d, horasMes, nuevo ? null : id) : null;
@@ -486,7 +630,7 @@ export function PaqueteEditor() {
   const actualizarTarifas = () => {
     setItems((arr) => arr.map((it) => {
       const sv = servicios.find((x) => x.id === it.servicio_id);
-      return sv ? { ...it, creditos_unidad: creditosDe(sv, vc), horas_unidad: Number(sv.horas) || 0, area: sv.area || 'diseno', descripcion: sv.descripcion || it.descripcion || '' } : it;
+      return sv ? { ...it, creditos_unidad: creditosDe(sv, vc), horas_unidad: Math.round(horasServicio(sv, d.modelo) * 10) / 10, area: sv.area || 'diseno', descripcion: sv.descripcion || it.descripcion || '' } : it;
     }));
     setSucio(true);
   };
@@ -561,7 +705,7 @@ export function PaqueteEditor() {
         <div className="row-inline between wrap">
           <h3>Servicios del paquete</h3>
           <div className="row-inline wrap">
-            {validos.some((it) => it.servicio_id) && <button type="button" className="btn btn-light btn-sm" onClick={actualizarTarifas}>Traer créditos de Tarifas</button>}
+            {validos.some((it) => it.servicio_id) && <button type="button" className="btn btn-light btn-sm" onClick={actualizarTarifas}>Traer créditos y horas de Tarifas</button>}
             <button type="button" className="btn btn-dark btn-sm" onClick={() => setMenu(true)}>Elegir servicios</button>
           </div>
         </div>
@@ -625,7 +769,7 @@ export function PaqueteEditor() {
           aplicar={(elegidos) => {
             setItems((actual) => elegidos.map(({ s: sv, cr }) => {
               const ya = actual.find((it) => it.servicio_id === sv.id);
-              return ya ? { ...ya, creditos_unidad: cr } : { k: ++clave, servicio_id: sv.id, concepto: sv.nombre, descripcion: sv.descripcion || '', cantidad: 0, creditos_unidad: cr, horas_unidad: Number(sv.horas) || 0, area: sv.area || 'diseno' };
+              return ya ? { ...ya, creditos_unidad: cr } : { k: ++clave, servicio_id: sv.id, concepto: sv.nombre, descripcion: sv.descripcion || '', cantidad: 0, creditos_unidad: cr, horas_unidad: Math.round(horasServicio(sv, d.modelo) * 10) / 10, area: sv.area || 'diseno' };
             }).concat(actual.filter((it) => !it.servicio_id)));
             setSucio(true); setMenu(false);
           }}
@@ -693,7 +837,8 @@ export function PaqueteEditor() {
       </section>
 
       <section className="block no-print">
-        <h3>¿Le cabe al equipo? <small>· horas al mes de este paquete</small></h3>
+        <h3>¿Le cabe al equipo? <small>· con el {pct(d.ajustes.dedicacion ?? 0.5)} del equipo para planes · <Link to="/creditos?tab=capacidad">ajustar capacidad</Link></small></h3>
+        {alertaHoras && <p className="note nueva" style={{ margin: 0 }}>Algunas piezas tienen horas distintas a las de la capacidad real del equipo. Toca “Traer créditos y horas de Tarifas” para actualizarlas.</p>}
         <div className="cap-grid">
           {AREAS_EQUIPO.filter((a) => (horasMes[a] || 0) > 0).map((area) => {
             const antes = capSin[area], con = capConEste[area];
@@ -705,7 +850,7 @@ export function PaqueteEditor() {
                 {con.personas === 0
                   ? <p className="note nueva">No hay personas en la agenda de {AREAS[area].agenda}: esto lo haría alguien nuevo o un proveedor.</p>
                   : con.ocupacion > 1
-                    ? <p className="note nueva">No cabe: el equipo quedaría al {pct(con.ocupacion)}. Faltan unas {num1(con.usado - con.capacidad)} h/mes.</p>
+                    ? <p className="note nueva">No cabe con el {pct(con.dedicacion)} del equipo: quedaría al {pct(con.ocupacion)}. Faltan unas {num1(con.usado - con.capacidad)} h/mes, ≈ {con.personasFaltan} persona{con.personasFaltan > 1 ? 's' : ''} más.</p>
                     : con.ocupacion > alerta
                       ? <p className="note nueva">Cabe, pero el equipo quedaría al {pct(con.ocupacion)}. Es momento de pensar en contratar.</p>
                       : <p className="note fee">Cabe bien: el equipo quedaría al {pct(con.ocupacion)}.</p>}
