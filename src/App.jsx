@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import AuthGate, { useAuth } from './auth/AuthGate.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Inicio from './pages/Inicio.jsx';
@@ -9,6 +9,8 @@ import Cronograma from './pages/Cronograma.jsx';
 import Facturacion from './pages/Facturacion.jsx';
 import Creditos, { PaqueteEditor, PropuestaEditor } from './pages/Creditos.jsx';
 import Cotizaciones, { CotizacionEditor, Tarifas } from './pages/Cotizaciones.jsx';
+import Finanzas from './pages/Finanzas.jsx';
+import Fees, { FeeDetalle, FeePublico } from './pages/Fees.jsx';
 import { supabase } from './lib/supabase.js';
 
 function SoloAdmin({ children }) {
@@ -57,7 +59,9 @@ function Shell() {
           <Route path="/" element={<Inicio porRevisar={porRevisar} />} />
           <Route path="/solicitudes" element={<SoloSolicitudes><Solicitudes /></SoloSolicitudes>} />
           <Route path="/cronograma" element={<Cronograma />} />
-          <Route path="/fees" element={<SoloAdmin><Proximamente titulo="Fees y alcance" /></SoloAdmin>} />
+          <Route path="/fees" element={<SoloAdmin><Fees /></SoloAdmin>} />
+          <Route path="/fees/:id" element={<SoloAdmin><FeeDetalle /></SoloAdmin>} />
+          <Route path="/finanzas" element={<SoloAdmin><Finanzas /></SoloAdmin>} />
           <Route path="/creditos" element={<SoloAdmin><Creditos /></SoloAdmin>} />
           <Route path="/creditos/propuesta/:id" element={<SoloAdmin><PropuestaEditor /></SoloAdmin>} />
           <Route path="/creditos/:id" element={<SoloAdmin><PaqueteEditor /></SoloAdmin>} />
@@ -75,6 +79,9 @@ function Shell() {
 }
 
 export default function App() {
+  const { pathname } = useLocation();
+  // Vista del cliente por enlace privado: no pide iniciar sesión
+  if (pathname.startsWith('/fee/')) return <Routes><Route path="/fee/:token" element={<FeePublico />} /></Routes>;
   return (
     <AuthGate>
       <Shell />

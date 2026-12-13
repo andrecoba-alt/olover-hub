@@ -9,6 +9,7 @@ const ICON = {
   creditos: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM9 9.5c0-1.4 1.3-2.5 3-2.5s3 .9 3 2.2c0 2.8-6 1.6-6 4.6 0 1.3 1.3 2.2 3 2.2s3-1.1 3-2.5M12 5.5v1.5M12 17v1.5',
   cotizaciones: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5',
   facturacion: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',
+  finanzas: 'M3 7h18v12H3zM3 11h18M16 15h2M7 3h10v4',
   productividad: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   recursos: 'M3 6h6l2 2h10v11H3z',
 };
@@ -19,10 +20,11 @@ export const MODULOS = [
     { id: 'solicitudes', label: 'Solicitudes', to: '/solicitudes', solicitudes: true },
     { id: 'cronograma', label: 'Cronograma', to: '/cronograma' },
   ] },
-  { grupo: 'Clientes', admin: true, items: [{ id: 'fees', label: 'Fees y alcance', to: '/fees' }, { id: 'creditos', label: 'Créditos', to: '/creditos' }] },
+  { grupo: 'Clientes', admin: true, items: [{ id: 'fees', label: 'Fees', to: '/fees' }, { id: 'creditos', label: 'Créditos', to: '/creditos' }] },
   { grupo: 'Administración', admin: true, items: [
     { id: 'cotizaciones', label: 'Cotizaciones', to: '/cotizaciones' },
     { id: 'facturacion', label: 'Facturación', to: '/facturacion' },
+    { id: 'finanzas', label: 'Finanzas', to: '/finanzas' },
     { id: 'productividad', label: 'Productividad', to: '/productividad' },
   ] },
   { grupo: 'Equipo', items: [{ id: 'recursos', label: 'Recursos', to: '/recursos' }] },

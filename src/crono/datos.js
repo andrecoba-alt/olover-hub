@@ -4,7 +4,7 @@
 import { supabase } from '../lib/supabase.js';
 import { ahoraBogota, desdeIso, iso, sumarDias } from '../lib/fechas.js';
 
-export const CAMPOS_TAREA = ['id', 'padre_id', 'agenda_id', 'cliente_id', 'titulo', 'estado', 'prioridad', 'instrucciones', 'links', 'entregable', 'recurrencia', 'entrega', 'solicitud_id', 'posicion', 'eliminada_at', 'created_at', 'privada_de'];
+export const CAMPOS_TAREA = ['id', 'padre_id', 'agenda_id', 'cliente_id', 'titulo', 'estado', 'prioridad', 'instrucciones', 'links', 'entregable', 'recurrencia', 'entrega', 'solicitud_id', 'posicion', 'eliminada_at', 'created_at', 'privada_de', 'fee_paquete_id', 'fee_servicio', 'fee_cantidad', 'fee_creditos'];
 export const CAMPOS_HORARIO = ['id', 'tarea_id', 'persona_id', 'fecha', 'hora', 'horas'];
 
 const tomar = (o, campos) => Object.fromEntries(campos.filter((c) => c in o).map((c) => [c, o[c] ?? null]));
@@ -23,8 +23,9 @@ export async function cargarTodo() {
     supabase.from('eventos_calendario').select('id, persona_id, fecha, hora, horas, titulo, enlace').gte('fecha', iso(sumarDias(hoy, -60))).limit(5000),
   ]);
   // Si la columna de privacidad aún no existe en la base, se carga sin ella.
-  if (ta.error && /privada_de/.test(ta.error.message || '')) {
-    Object.assign(ta, await supabase.from('tareas').select(CAMPOS_TAREA.filter((c) => c !== 'privada_de').join(', ')).or(`eliminada_at.is.null,eliminada_at.gt.${hace30}`).order('created_at').limit(5000));
+  // (igual con las columnas de fees)
+  if (ta.error && /privada_de|fee_/.test(ta.error.message || '')) {
+    Object.assign(ta, await supabase.from('tareas').select(CAMPOS_TAREA.filter((c) => c !== 'privada_de' && !c.startsWith('fee_')).join(', ')).or(`eliminada_at.is.null,eliminada_at.gt.${hace30}`).order('created_at').limit(5000));
   }
   const error = ag.error || pe.error || cl.error || ta.error || ho.error;
   if (error) throw error;

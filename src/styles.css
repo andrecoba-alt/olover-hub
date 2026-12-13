@@ -510,3 +510,75 @@ button { cursor: pointer; }
 .tabla.ejemplo-tabla td:first-child input { min-width: 70px; width: 80px; }
 .tabla.ejemplo-tabla td:nth-child(2) input { min-width: 260px; }
 .tabla.ejemplo-tabla select { min-height: 38px; border: 1px solid #D9D9DE; border-radius: 9px; padding: 0 8px; font-size: 13px; background: #fff; max-width: 220px; }
+
+/* ---------- Finanzas ---------- */
+.fin-meta { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; align-items: start; border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; }
+.fin-meta > div > b { font-size: 22px; }
+@media (max-width: 760px) { .fin-meta { grid-template-columns: 1fr; } }
+.fin-barra { position: relative; height: 12px; border-radius: 99px; background: var(--line); margin: 10px 0 6px; overflow: visible; }
+.fin-barra span { display: block; height: 100%; border-radius: 99px; background: var(--lime); }
+.fin-barra i { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--navy); }
+.fin-meses td, .fin-meses th { text-align: right; }
+.fin-meses td:first-child, .fin-meses th:first-child { text-align: left; }
+.fin-futuro td { color: var(--muted); }
+.fin-neg { color: var(--danger); }
+.fin-tabla td:nth-child(2), .fin-tabla td:nth-child(3) { text-align: right; }
+.fin-tabla input { min-height: 36px; border: 1px solid #D9D9DE; border-radius: 9px; padding: 0 10px; font-size: 13px; }
+.fin-tabla td:nth-child(2) input, .fin-tabla td:nth-child(3) input { text-align: right; width: 150px; }
+.fin-tabla td:nth-child(3) input { color: var(--muted); width: 130px; }
+.fin-grupo td { font-weight: 700; background: var(--soft); }
+.fin-mas td { padding-top: 2px; padding-bottom: 10px; }
+.fin-total td { font-weight: 700; border-top: 1.5px solid var(--ink); }
+.fin-neta td { background: var(--navy); color: #fff; }
+.fin-reparto { display: flex; height: 16px; border-radius: 99px; overflow: hidden; background: var(--line); margin: -4px 0 18px; }
+.fin-reparto span { display: block; height: 100%; }
+.fin-reparto-libre { background: repeating-linear-gradient(45deg, #badb1c 0 6px, #d4ec6a 6px 12px); }
+.fin-libre { background: #f6fbe4; border-color: #dbeca0 !important; }
+.fin-bolsillos { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.fin-bolsillo { display: grid; grid-template-columns: 14px 1fr auto; gap: 12px; align-items: start; padding: 14px 18px; border-top: 1px solid var(--line); }
+.fin-bolsillo:first-child { border-top: 0; }
+.fin-dot { width: 12px; height: 12px; border-radius: 4px; margin-top: 4px; }
+.fin-bolsillo-txt { display: flex; flex-direction: column; gap: 4px; }
+.fin-bolsillo-txt small { font-size: 12px; }
+.fin-bolsillo-valor { text-align: right; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.fin-bolsillo-valor b { font-size: 17px; }
+.fin-bolsillo-valor input { width: 150px; text-align: right; min-height: 36px; border: 1px solid #D9D9DE; border-radius: 9px; padding: 0 10px; }
+.fin-mini { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.fin-mini input[type="date"] { min-height: 30px; border: 1px solid #D9D9DE; border-radius: 8px; padding: 0 6px; font-size: 12px; }
+
+/* ---------- Fees ---------- */
+.fee-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 16px; }
+.fee-card { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 18px; padding: 18px; color: inherit; text-decoration: none; }
+.fee-card:hover { border-color: var(--ink); }
+.fee-card > b { font-size: 16px; }
+.fee-nums { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.fee-nums b { font-size: 20px; }
+.fee-barra { display: flex; height: 12px; border-radius: 99px; background: #E9ECEF; overflow: hidden; margin: 6px 0; }
+.fee-barra span { display: block; height: 100%; }
+.fee-desc { background: var(--navy); }
+.fee-res { background: repeating-linear-gradient(45deg, #3d7bd9 0 5px, #7fa8e8 5px 10px); }
+.fee-leyenda { display: flex; gap: 16px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.fee-leyenda i { display: inline-block; width: 12px; height: 8px; border-radius: 3px; background: #E9ECEF; margin-right: 5px; vertical-align: middle; }
+.fee-tag { margin-left: 8px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--soft); border-radius: 6px; padding: 2px 6px; }
+.fee-estado { font-size: 12px; font-weight: 700; border-radius: 8px; padding: 3px 9px; }
+.fee-estado.descontado { background: #eef7d2; color: #4d6407; }
+.fee-estado.reservado { background: #e6effc; color: #234f97; }
+.fee-nuevo { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.fee-terminados { margin: 0; padding-left: 18px; }
+.fee-modal { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.fee-modal > .fee-modal-tit { grid-column: 1 / -1; font-size: 13px; font-weight: 700; }
+/* Vista pública del cliente */
+.pub { max-width: 880px; margin: 0 auto; padding: 28px 20px 60px; }
+.pub h1 { margin: 18px 0 4px; font-size: 30px; letter-spacing: -0.02em; }
+.pub h2 { font-size: 18px; margin: 28px 0 10px; }
+.pub-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid var(--lime); padding-bottom: 12px; }
+.pub-head small { color: var(--muted); font-weight: 600; }
+.pub-coin { display: flex; align-items: center; gap: 16px; margin: 18px 0 8px; }
+.pub-coin div { display: flex; flex-direction: column; }
+.pub-coin b { font-size: 34px; letter-spacing: -0.02em; color: var(--navy); }
+.pub-coin small { color: var(--muted); font-weight: 600; font-size: 12px; }
+.pub-pie { font-size: 12px; margin-top: 26px; }
+.fee-leyenda i.fee-desc { background: var(--navy); }
+.fee-leyenda i.fee-res { background: repeating-linear-gradient(45deg, #3d7bd9 0 3px, #7fa8e8 3px 6px); }
+.fin-tabla input.fin-pct { width: 64px; min-height: 32px; margin-left: 6px; text-align: right; }
+.fin-libre.neg { background: var(--danger-bg); border-color: transparent !important; }

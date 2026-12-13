@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../auth/AuthGate.jsx';
+import { supabase } from '../lib/supabase.js';
 import { DIAS, ESTADOS, PRIO, diasHabiles, tramos, uid } from './util.js';
 import { ahoraBogota, diaCorto, esHabil, festivo, hora12, primerHueco } from '../lib/fechas.js';
 
@@ -12,6 +14,8 @@ const TIPOS = [
 export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDefecto, onGuardar, onCancelar, onPapelera, colorDe }) {
   const { tareas, horarios, personas, clientes, eventos, agendas } = datos;
   const esNueva = modo === 'nuevo';
+  const { perfil } = useAuth();
+  const esAdmin = !!perfil?.esAdmin;
 
   const [d, setD] = useState(() => {
     if (esNueva) {
@@ -165,6 +169,8 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
             </select>
           </label>
         </div>
+
+        {esAdmin && !t.padre_id && <CamposFee t={t} setT={setT} />}
 
         <div className="field"><span>Prioridad</span>
           <div className="opts3">
@@ -331,6 +337,50 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
           <button type="submit" className="btn btn-dark">Guardar tarea</button>
         </div>
       </form>
+    </div>
+  );
+}
+
+// Solo administración: ¿esta pieza es de un fee? Cuántos créditos consume (se reservan ya y se descuentan al terminarla).
+function CamposFee({ t, setT }) {
+  const [fees, setFees] = useState(null);
+  useEffect(() => {
+    supabase.from('paquetes').select('id, nombre, cliente_id, creditos, estado, clientes(nombre), paquete_items(concepto, creditos_unidad, posicion)').eq('estado', 'activo')
+      .then(({ data }) => setFees(data || []));
+  }, []);
+  if (!fees) return null;
+  const actual = fees.find((f) => f.id === t.fee_paquete_id);
+  const delCliente = fees.filter((f) => f.cliente_id && f.cliente_id === t.cliente_id);
+  const opciones = t.cliente_id ? (delCliente.length ? delCliente : []) : fees;
+  if (!opciones.length && !actual) return null;
+  const lista = actual && !opciones.includes(actual) ? [actual, ...opciones] : opciones;
+  const items = (actual?.paquete_items || []).sort((a, b) => a.posicion - b.posicion);
+  const calc = (servicio, cantidad) => {
+    const it = items.find((x) => x.concepto === servicio);
+    return it && Number(cantidad) > 0 ? Math.round(Number(cantidad) * Number(it.creditos_unidad) * 10) / 10 : null;
+  };
+  const num = (v) => (v === '' || v === null || v === undefined ? null : Number(v));
+  return (
+    <div className="fee-modal">
+      <span className="fee-modal-tit">Fee del cliente <small className="muted" style={{ fontWeight: 500 }}>· los créditos se reservan ahora y se descuentan cuando la tarea pase a Terminada</small></span>
+      <label className="field">¿De qué fee es?
+        <select value={t.fee_paquete_id || ''} onChange={(e) => setT({ fee_paquete_id: e.target.value || null, ...(e.target.value ? {} : { fee_servicio: null, fee_cantidad: null, fee_creditos: null }) })}>
+          <option value="">— No es de un fee —</option>
+          {lista.map((f) => <option key={f.id} value={f.id}>{t.cliente_id ? '' : (f.clientes?.nombre || '') + ' · '}{f.nombre}</option>)}
+        </select>
+      </label>
+      {actual && (
+        <>
+          <label className="field">Servicio
+            <select value={t.fee_servicio || ''} onChange={(e) => setT({ fee_servicio: e.target.value || null, fee_creditos: calc(e.target.value, t.fee_cantidad) ?? t.fee_creditos })}>
+              <option value="">— Otro —</option>
+              {items.map((it) => <option key={it.concepto} value={it.concepto}>{it.concepto} ({Number(it.creditos_unidad)} cr.)</option>)}
+            </select>
+          </label>
+          <label className="field">Cantidad<input type="number" min="0" step="any" value={t.fee_cantidad ?? ''} placeholder="Ej.: 3 minutos" onChange={(e) => setT({ fee_cantidad: num(e.target.value), fee_creditos: calc(t.fee_servicio, e.target.value) ?? t.fee_creditos })} /></label>
+          <label className="field">Créditos que consume<input type="number" min="0" step="any" value={t.fee_creditos ?? ''} onChange={(e) => setT({ fee_creditos: num(e.target.value) })} /></label>
+        </>
+      )}
     </div>
   );
 }
