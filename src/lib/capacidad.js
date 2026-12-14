@@ -1,11 +1,39 @@
-// Capacidad real del equipo a partir de cuántas piezas saca cada persona al mes.
-// horas por pieza del equipo = horas de producción de quienes la hacen ÷ piezas que sacan entre todos.
+// Capacidad real del equipo: cada persona dice cuántos días le toma una pieza.
+// Días al mes = (días hábiles del año, sin fines de semana ni festivos de Colombia, − sus vacaciones) ÷ 12.
+import { festivos } from './fechas.js';
 
-export function modeloCapacidad({ capPersonas = [], tasas = [], familias = [], personas = [] }) {
+export function diasHabiles(anio) {
+  const fest = festivos(anio);
+  let entreSemana = 0; let festEntreSemana = 0;
+  for (let d = new Date(anio, 0, 1); d.getFullYear() === anio; d.setDate(d.getDate() + 1)) {
+    const w = d.getDay();
+    if (w === 0 || w === 6) continue;
+    entreSemana += 1;
+    const k = `${anio}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (fest[k]) festEntreSemana += 1;
+  }
+  return { entreSemana, festivos: festEntreSemana, habiles: entreSemana - festEntreSemana };
+}
+
+export const anioCapacidad = () => {
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+  const y = Number(hoy.slice(0, 4));
+  return Number(hoy.slice(5, 7)) === 12 ? y + 1 : y; // en diciembre ya se planea el año siguiente
+};
+
+export function modeloCapacidad({ capPersonas = [], tasas = [], familias = [], personas = [], anio = anioCapacidad() }) {
+  const cal = diasHabiles(anio);
   const nombre = Object.fromEntries(personas.map((p) => [p.id, p.nombre]));
-  const gente = capPersonas.map((c) => ({ ...c, nombre: nombre[c.persona_id] || '—', horasProd: Number(c.horas_mes) * Number(c.productivo) }));
+  const gente = capPersonas.map((c) => {
+    const diasMes = Math.max(0, cal.habiles - (Number(c.vacaciones) || 0)) / 12;
+    const prod = Number(c.productivo) || 0;
+    return { ...c, nombre: nombre[c.persona_id] || '—', diasMes, horasMesTotal: diasMes * (Number(c.horas_dia) || 8), horasProd: diasMes * (Number(c.horas_dia) || 8) * prod, diasProd: diasMes * prod };
+  });
+  const porId = Object.fromEntries(gente.map((g) => [g.persona_id, g]));
   const incluidos = gente.filter((g) => g.incluir);
-  const tasa = (pid, fam) => Number(tasas.find((t) => t.persona_id === pid && t.familia === fam)?.piezas_mes) || 0;
+  const diasPieza = (pid, fam) => Number(tasas.find((t) => t.persona_id === pid && t.familia === fam)?.dias_pieza) || 0;
+  // piezas al mes de esa persona si todo su tiempo de producción fuera para ese tipo de pieza
+  const tasa = (pid, fam) => { const dp = diasPieza(pid, fam); const g = porId[pid]; return dp > 0 && g ? g.diasProd / dp : 0; };
   const fam = {};
   familias.forEach((f) => {
     const quienes = incluidos.filter((g) => g.area === f.area && tasa(g.persona_id, f.clave) > 0);
@@ -16,9 +44,10 @@ export function modeloCapacidad({ capPersonas = [], tasas = [], familias = [], p
   const areas = {};
   ['animacion', 'diseno', 'audiovisual'].forEach((a) => {
     const g = incluidos.filter((x) => x.area === a);
-    areas[a] = { personas: g.length, horasProd: g.reduce((s, x) => s + x.horasProd, 0), horasPersona: g.length ? g.reduce((s, x) => s + x.horasProd, 0) / g.length : 128 };
+    const h = g.reduce((s, x) => s + x.horasProd, 0);
+    areas[a] = { personas: g.length, horasProd: h, horasPersona: g.length ? h / g.length : 120 };
   });
-  return { gente, incluidos, tasa, fam, areas };
+  return { anio, cal, gente, incluidos, tasa, diasPieza, fam, areas };
 }
 
 // Horas reales del equipo para un servicio (si tiene tipo de pieza); si no, las horas guardadas.

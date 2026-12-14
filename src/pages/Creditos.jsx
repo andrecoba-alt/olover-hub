@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase.js';
 import { cop, fechaLarga, hoyBogota, miles } from '../lib/moneda.js';
 import DineroInput from '../components/DineroInput.jsx';
-import { horasServicio, modeloCapacidad } from '../lib/capacidad.js';
+import { anioCapacidad, horasServicio, modeloCapacidad } from '../lib/capacidad.js';
 
 export const AREAS = {
   diseno: { label: 'Diseño', agenda: 'disenadores' },
@@ -314,9 +314,10 @@ function Capacidad({ d, recargar }) {
   const [sucio, setSucio] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [msg, setMsg] = useState('');
+  const [anio, setAnio] = useState(anioCapacidad());
   useEffect(() => { setCp(d.capPersonas.map((x) => ({ ...x }))); setTs(d.tasas.map((x) => ({ ...x }))); setDed(Number(d.ajustes.dedicacion ?? 0.5)); setSucio(false); }, [d]);
 
-  const m = useMemo(() => modeloCapacidad({ capPersonas: cp, tasas: ts, familias: d.familias, personas: d.personas }), [cp, ts, d.familias, d.personas]);
+  const m = useMemo(() => modeloCapacidad({ capPersonas: cp, tasas: ts, familias: d.familias, personas: d.personas, anio }), [cp, ts, d.familias, d.personas, anio]);
   const dTmp = useMemo(() => ({ ...d, modelo: m, ajustes: { ...d.ajustes, dedicacion: ded } }), [d, m, ded]);
   const cap = calcularCapacidad(dTmp);
   const alerta = Number(d.ajustes.alerta_capacidad);
@@ -326,7 +327,7 @@ function Capacidad({ d, recargar }) {
   const setTasa = (pid, fam, v) => {
     setTs((arr) => {
       const ya = arr.find((t) => t.persona_id === pid && t.familia === fam);
-      return ya ? arr.map((t) => (t === ya ? { ...t, piezas_mes: v, estimado: false } : t)) : [...arr, { persona_id: pid, familia: fam, piezas_mes: v, estimado: false }];
+      return ya ? arr.map((t) => (t === ya ? { ...t, dias_pieza: v, estimado: false } : t)) : [...arr, { persona_id: pid, familia: fam, dias_pieza: v, piezas_mes: 0, estimado: false }];
     });
     setSucio(true);
   };
@@ -335,9 +336,14 @@ function Capacidad({ d, recargar }) {
   const guardar = async () => {
     setGuardando(true); setMsg('');
     try {
-      const r1 = await supabase.from('capacidad_personas').upsert(cp.map(({ persona_id, area, incluir, horas_mes, productivo, notas }) => ({ persona_id, area, incluir, horas_mes: Number(horas_mes) || 0, productivo: Number(productivo) || 0, notas: notas || '' })));
+      const r1 = await supabase.from('capacidad_personas').upsert(cp.map(({ persona_id, area, incluir, productivo, notas, vacaciones, horas_dia }) => {
+        const g = m.gente.find((x) => x.persona_id === persona_id);
+        return { persona_id, area, incluir, productivo: Number(productivo) || 0, notas: notas || '', vacaciones: Number(vacaciones) || 0, horas_dia: Number(horas_dia) || 8, horas_mes: Math.round((g?.horasMesTotal || 0) * 10) / 10 };
+      }));
       if (r1.error) throw r1.error;
-      const r2 = await supabase.from('capacidad_tasas').upsert(ts.map(({ persona_id, familia, piezas_mes, estimado }) => ({ persona_id, familia, piezas_mes: Number(piezas_mes) || 0, estimado: !!estimado })));
+      const r2 = await supabase.from('capacidad_tasas').upsert(ts.map(({ persona_id, familia, dias_pieza, estimado }) => ({
+        persona_id, familia, dias_pieza: Number(dias_pieza) || null, piezas_mes: Math.round(m.tasa(persona_id, familia) * 10) / 10, estimado: !!estimado,
+      })));
       if (r2.error) throw r2.error;
       const r3 = await supabase.from('credito_ajustes').update({ dedicacion: ded }).eq('id', 1);
       if (r3.error) throw r3.error;
@@ -361,6 +367,19 @@ function Capacidad({ d, recargar }) {
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>El resto del tiempo queda para trabajos sueltos, ajustes y lo que no está en un plan. Los números de abajo y la revisión de cada plan usan este %.</p>
       </section>
 
+      <section className="block cap-cal">
+        <div className="row-inline wrap" style={{ gap: 10 }}>
+          <h3 style={{ margin: 0 }}>Días reales de trabajo en</h3>
+          <select value={anio} onChange={(e) => setAnio(Number(e.target.value))} aria-label="Año">
+            {[anioCapacidad() - 1, anioCapacidad(), anioCapacidad() + 1].map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
+        <p style={{ margin: 0 }}>
+          {m.cal.entreSemana} días entre semana − {m.cal.festivos} festivos de Colombia que caen entre semana = <b>{m.cal.habiles} días hábiles</b> ({num1(m.cal.habiles / 12)} al mes en promedio).
+          Menos las vacaciones de cada persona, quedan unos <b>{num1((m.cal.habiles - 15) / 12)} días al mes</b> por persona con 15 días de vacaciones.
+        </p>
+      </section>
+
       {AREAS_EQUIPO.map((area) => {
         const gente = m.gente.filter((g) => g.area === area);
         const fams = d.familias.filter((f) => f.area === area);
@@ -375,14 +394,14 @@ function Capacidad({ d, recargar }) {
               <table className="tabla items cap-tabla">
                 <thead>
                   <tr>
-                    <th>Tipo de pieza<br /><small className="muted" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 500 }}>piezas al mes si se dedicara solo a eso</small></th>
+                    <th>Tipo de pieza<br /><small className="muted" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 500 }}>días de trabajo que le toma una pieza (0,5 = medio día)</small></th>
                     {gente.map((g) => (
                       <th key={g.persona_id} className={g.incluir ? '' : 'cap-off'}>
                         <label className="cap-quien"><input type="checkbox" checked={g.incluir} onChange={(e) => setPersona(g.persona_id, { incluir: e.target.checked })} /> {g.nombre}</label>
                       </th>
                     ))}
-                    <th className="cap-tot">Equipo<br />al 100 %</th>
-                    <th className="cap-tot cap-ded-col">Con el<br />{pct(ded)}</th>
+                    <th className="cap-tot">Piezas al mes<br />equipo al 100 %</th>
+                    <th className="cap-tot cap-ded-col">Piezas al mes<br />con el {pct(ded)}</th>
                     <th className="cap-tot">Horas<br />por pieza</th>
                   </tr>
                 </thead>
@@ -396,8 +415,9 @@ function Capacidad({ d, recargar }) {
                           const t = tasaObj(g.persona_id, f.clave);
                           return (
                             <td key={g.persona_id} className={g.incluir ? '' : 'cap-off'}>
-                              <input type="number" min="0" step="0.5" aria-label={`${f.nombre} al mes de ${g.nombre}`} className={t?.estimado ? 'cap-est' : ''} title={t?.estimado ? 'Valor estimado de arranque: cámbialo por el real' : ''}
-                                value={t ? t.piezas_mes : ''} onChange={(e) => setTasa(g.persona_id, f.clave, e.target.value)} />
+                              <input type="number" min="0" step="0.25" aria-label={`Días por ${f.nombre} de ${g.nombre}`} className={t?.estimado ? 'cap-est' : ''} title={t?.estimado ? 'Valor estimado de arranque: cámbialo por el real' : ''}
+                                value={t?.dias_pieza ?? ''} onChange={(e) => setTasa(g.persona_id, f.clave, e.target.value)} />
+                              {m.tasa(g.persona_id, f.clave) > 0 && <small className="cap-deriv">{num1(m.tasa(g.persona_id, f.clave))} al mes</small>}
                             </td>
                           );
                         })}
@@ -408,9 +428,14 @@ function Capacidad({ d, recargar }) {
                     );
                   })}
                   <tr className="cap-fila-config">
-                    <td>Horas de trabajo al mes</td>
-                    {gente.map((g) => <td key={g.persona_id} className={g.incluir ? '' : 'cap-off'}><input type="number" min="0" step="4" aria-label={`Horas al mes de ${g.nombre}`} value={g.horas_mes} onChange={(e) => setPersona(g.persona_id, { horas_mes: e.target.value })} /></td>)}
-                    <td colSpan={3} className="muted" style={{ fontSize: 12 }}>160 h = 8 h × 20 días</td>
+                    <td>Vacaciones (días hábiles al año)</td>
+                    {gente.map((g) => <td key={g.persona_id} className={g.incluir ? '' : 'cap-off'}><input type="number" min="0" max="60" step="1" aria-label={`Vacaciones de ${g.nombre}`} value={g.vacaciones ?? 15} onChange={(e) => setPersona(g.persona_id, { vacaciones: e.target.value })} /><small className="cap-deriv">{num1(g.diasMes)} días/mes</small></td>)}
+                    <td colSpan={3} className="muted" style={{ fontSize: 12 }}>Días de trabajo al mes = ({m.cal.habiles} hábiles − vacaciones) ÷ 12</td>
+                  </tr>
+                  <tr className="cap-fila-config">
+                    <td>Horas de trabajo al día</td>
+                    {gente.map((g) => <td key={g.persona_id} className={g.incluir ? '' : 'cap-off'}><input type="number" min="1" max="12" step="0.5" aria-label={`Horas al día de ${g.nombre}`} value={g.horas_dia ?? 8} onChange={(e) => setPersona(g.persona_id, { horas_dia: e.target.value })} /></td>)}
+                    <td colSpan={3} className="muted" style={{ fontSize: 12 }}>Jornada normal: 8 h</td>
                   </tr>
                   <tr className="cap-fila-config">
                     <td>% de su tiempo en producción</td>
@@ -435,7 +460,7 @@ function Capacidad({ d, recargar }) {
           </section>
         );
       })}
-      <p className="muted" style={{ fontSize: 12 }}>Los números en gris claro son estimados de arranque (salen de las horas que había en Tarifas); al escribir el real quedan en negro. Cada servicio de Tarifas equivale a una cantidad de estas piezas (por ejemplo, una animación de 3 minutos ≈ 3,5 animaciones de 1 minuto), y con eso se calculan sus horas reales.</p>
+      <p className="muted" style={{ fontSize: 12 }}>Escribe en cada casilla cuántos días de trabajo le toma a esa persona una pieza; el Hub lo convierte en piezas al mes con los días hábiles reales del año, sus vacaciones y su % de producción. Los números en gris claro son estimados de arranque (salen de las horas que había en Tarifas); al escribir el real quedan en negro. Cada servicio de Tarifas equivale a una cantidad de estas piezas (por ejemplo, una animación de 3 minutos ≈ 3,5 animaciones de 1 minuto), y con eso se calculan sus horas reales.</p>
 
       {(sucio || msg) && (
         <div className="barra-guardar">
