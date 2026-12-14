@@ -14,7 +14,8 @@ export const AREAS = {
   audiovisual: { label: 'Audiovisual', agenda: 'proveedores' },
   externo: { label: 'Externo (no usa horas del equipo)', agenda: null },
 };
-const AREAS_EQUIPO = ['diseno', 'animacion', 'audiovisual'];
+// Capacidad de planta: diseño y animación. El rodaje es con audiovisuales externos y va en la bolsa de rodaje.
+const AREAS_EQUIPO = ['diseno', 'animacion'];
 const ESTADOS = [['borrador', 'Borrador'], ['activo', 'Activo'], ['terminado', 'Terminado']];
 const ETIQUETA = Object.fromEntries(ESTADOS);
 const SEMANAS = 4; // ritmo del cronograma: últimas 4 semanas
@@ -514,6 +515,10 @@ function Capacidad({ d, recargar }) {
           </section>
         );
       })}
+      <section className="block cap-cal">
+        <h3 style={{ margin: 0 }}>Audiovisual</h3>
+        <p style={{ margin: 0 }}>Mauro y los demás audiovisuales son externos: se contratan por hora o por jornada cuando hay rodaje, no tienen horas fijas de planta. Por eso no cuentan en esta capacidad: el rodaje se vende y se controla con la <b>bolsa de rodaje</b> de cada plan (medias jornadas y jornadas completas), y si un día hay dos rodajes se contrata a otro audiovisual.</p>
+      </section>
       <p className="muted" style={{ fontSize: 12 }}>Debajo de cada nombre eliges cómo la mides: <b>días por pieza</b> (0,5 = medio día; se cuenta sobre su % de producción), <b>piezas por día</b> en un día normal, o <b>piezas por semana</b> (útil para quien trabaja unos días medio tiempo). El Hub lo convierte en piezas al mes con los días hábiles reales del año (una semana = 5 días hábiles). Los números en gris claro son estimados de arranque (salen de las horas que había en Tarifas); al escribir el real quedan en negro. Cada servicio de Tarifas equivale a una cantidad de estas piezas (por ejemplo, una animación de 3 minutos ≈ 3,5 animaciones de 1 minuto), y con eso se calculan sus horas reales.</p>
 
       {(sucio || msg) && (
