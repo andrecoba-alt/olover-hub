@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
 import { cop, fechaLarga, hoyBogota } from '../lib/moneda.js';
 import { resumenFee } from '../lib/fees.js';
+import { saldoRodaje } from '../lib/rodaje.js';
 import DineroInput from '../components/DineroInput.jsx';
 
 const GRUPOS = [
@@ -29,15 +30,16 @@ async function cargar() {
     supabase.from('siigo_facturas').select('id, nombre, fecha, total, subtotal, saldo, cliente_nombre').order('fecha', { ascending: false }).limit(3000),
     supabase.from('cuenta_saldos').select('*').order('fecha', { ascending: false }).order('created_at', { ascending: false }).limit(12),
     supabase.from('cuenta_bolsillos').select('*').order('orden').order('created_at'),
-    supabase.from('paquetes').select('id, nombre, creditos, precio, prepagado, estado, clientes(nombre)').eq('estado', 'activo'),
-    supabase.from('fee_consumos').select('paquete_id, creditos, estado').limit(10000),
+    supabase.from('paquetes').select('id, nombre, creditos, precio, prepagado, estado, inicio, meses, valor_credito, rodaje_medias, rodaje_completas, rodaje_tope_meses, clientes(nombre)').eq('estado', 'activo'),
+    supabase.from('fee_consumos').select('paquete_id, creditos, estado, bolsa').limit(10000),
     supabase.from('metas_anuales').select('anio, costos'),
   ]);
+  const caj = await supabase.from('credito_ajustes').select('rodaje').eq('id', 1).single();
   const e = pa.error || li.error || fa.error || sa.error || bo.error;
   if (e) throw e;
   return {
     anios: pa.data, lineas: li.data, facturas: fa.data, saldos: sa.data, bolsillos: bo.data,
-    fees: pq.error ? [] : pq.data, consumos: fc.error ? [] : fc.data, metasAnuales: ma.error ? [] : ma.data,
+    fees: pq.error ? [] : pq.data, consumos: fc.error ? [] : fc.data, metasAnuales: ma.error ? [] : ma.data, tarifasRodaje: caj.data?.rodaje || null,
   };
 }
 
@@ -314,8 +316,11 @@ function Cuenta({ d, recargar, setAviso, setError }) {
         const pagado = String(b.pagado_mes || '').slice(0, 10) === mesClave;
         return { valor: pagado ? 0 : Math.round((tRef.g.administracion + tRef.g.financieros) / 12), como: pagado ? 'Ya se pagaron este mes.' : `Gastos de administración y financieros del presupuesto ${anioRef} ÷ 12.`, pagable: true, pagado };
       }
-      case 'prepagados':
-        return { valor: Math.round(fees.reduce((s, x) => s + x.r.prepagadoPendiente, 0)), como: fees.length ? `${fees.length} fee${fees.length === 1 ? '' : 's'} activo${fees.length === 1 ? '' : 's'}: lo pagado que aún no se ha entregado. Se libera cuando se descuentan créditos en Fees.` : 'No hay fees activos todavía.' };
+      case 'prepagados': {
+        const rod = d.fees.map((p) => saldoRodaje(p, d.consumos, d.tarifasRodaje, hoy)).filter(Boolean);
+        const pendRod = rod.reduce((s, x) => s + Math.max(0, x.causadoValor - x.usadoValor), 0);
+        return { valor: Math.round(fees.reduce((s, x) => s + x.r.prepagadoPendiente, 0) + pendRod), como: fees.length ? `${fees.length} fee${fees.length === 1 ? '' : 's'} activo${fees.length === 1 ? '' : 's'}: lo pagado que aún no se ha entregado${pendRod > 0 ? `, incluidos ${cop(Math.round(pendRod))} de rodajes cobrados y aún no grabados` : ''}. Se libera al descontar créditos o registrar rodajes en Fees.` : 'No hay fees activos todavía.' };
+      }
       default:
         return null;
     }

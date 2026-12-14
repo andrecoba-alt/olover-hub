@@ -41,7 +41,7 @@ export const nombreArchivoPdf = (cot) =>
  * items: [{ concepto, precio, cantidad, notas, link }]
  * ajustes: datos de OLOVER (empresa_*, condiciones, validez_dias)
  */
-export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo, marca, etiquetaDoc = 'Cotización', creditos = null, olocoin = null, ejemplo = null }) {
+export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo, marca, etiquetaDoc = 'Cotización', creditos = null, olocoin = null, ejemplo = null, paginaExtra = null }) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   doc.setProperties({ title: `${etiquetaDoc} ${cot.consecutivo}`, author: ajustes.empresa_nombre || 'OLOVER Studio' });
 
@@ -260,6 +260,9 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
   if (cot.notas && cot.notas.trim()) bloque('Notas', cot.notas.trim());
   const condiciones = [ajustes.condiciones, `Esta ${etiquetaDoc.toLowerCase()} tiene una validez de ${ajustes.validez_dias} días calendario desde su fecha de emisión.`].filter(Boolean).join(' ');
   bloque('Condiciones', condiciones, doc.getNumberOfPages() === 1); // en una segunda hoja va seguido de las notas
+
+  // Páginas adicionales (p. ej. "Dónde está el ahorro" en los planes de créditos)
+  if (paginaExtra) paginaExtra(doc, { fijar, rell, trazo, texto, etiqueta, M, DER, PIE, W, NAVY, LIME, GRIS, LINEA, SUAVE, CELESTE, AZUL, logo });
 
   // ---------- Pie de página ----------
   const paginas = doc.getNumberOfPages();

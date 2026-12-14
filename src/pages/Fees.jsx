@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
 import { cop, fechaLarga, hoyBogota } from '../lib/moneda.js';
 import { finVigencia, num1, nuevoToken, resumenFee } from '../lib/fees.js';
+import { saldoRodaje } from '../lib/rodaje.js';
 
 function Barra({ r }) {
   const tot = Math.max(r.creditos, r.descontados + r.reservados) || 1;
@@ -111,8 +112,10 @@ export function FeeDetalle() {
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [nuevo, setNuevo] = useState(null);
+  const [tarifas, setTarifas] = useState(null);
 
   const cargar = async () => {
+    supabase.from('credito_ajustes').select('rodaje').eq('id', 1).single().then(({ data }) => setTarifas(data?.rodaje || null));
     const [a, b, c] = await Promise.all([
       supabase.from('paquetes').select('*, clientes(nombre)').eq('id', id).single(),
       supabase.from('paquete_items').select('*').eq('paquete_id', id).order('posicion'),
@@ -127,6 +130,9 @@ export function FeeDetalle() {
   if (error && !p) return <div className="empty">{error}</div>;
   if (!p) return <div className="empty">Cargando…</div>;
   const r = resumenFee(p, consumos);
+  const rod = saldoRodaje(p, consumos, tarifas, hoyBogota());
+  const consumosCr = consumos.filter((c) => c.bolsa !== 'rodaje');
+  const consumosRod = consumos.filter((c) => c.bolsa === 'rodaje');
   const fin = finVigencia(p.inicio, p.meses);
   const enlace = p.token ? `${window.location.origin}/fee/${p.token}` : '';
 
@@ -157,6 +163,21 @@ export function FeeDetalle() {
     const res = await supabase.from('fee_consumos').update({ ...cambio, updated_at: new Date().toISOString() }).eq('id', c.id);
     if (res.error) { setError(res.error.message); return; }
     cargar();
+  };
+  const agregarRodaje = async (tipo) => {
+    const desc = window.prompt('¿Qué se grabó? (ej.: testimoniales sede norte)', '');
+    if (desc === null) return;
+    let cantidad = 1; let cr = 0; let serv = '';
+    if (tipo === 'media') { cr = rod.cr.media; serv = 'Media jornada (4 h)'; }
+    if (tipo === 'completa') { cr = rod.cr.completa; serv = 'Jornada completa (8 h)'; }
+    if (tipo === 'horas') {
+      const n = Number(String(window.prompt('¿Cuántas horas sueltas?', '1') || '').replace(',', '.'));
+      if (!(n > 0)) return;
+      cantidad = n; cr = rod.cr.hora * n; serv = `Horas sueltas × ${num1(n)}`;
+    }
+    const res = await supabase.from('fee_consumos').insert({ paquete_id: id, bolsa: 'rodaje', descripcion: desc.trim() || serv, servicio: serv, cantidad, creditos: Math.round(cr * 10) / 10, estado: 'descontado', fecha: hoyBogota() });
+    if (res.error) { setError(res.error.message); return; }
+    setAviso('Rodaje registrado.'); cargar();
   };
   const borrarConsumo = async (c) => {
     if (!window.confirm(`¿Quitar "${c.descripcion}" del fee? Sus créditos vuelven a quedar disponibles.`)) return;
@@ -221,12 +242,12 @@ export function FeeDetalle() {
             </div>
           </div>
         )}
-        {consumos.length ? (
+        {consumosCr.length ? (
           <div className="tabla-wrap">
             <table className="tabla">
               <thead><tr><th>Fecha</th><th>Pieza</th><th>Servicio</th><th>Créditos</th><th>Estado</th><th /></tr></thead>
               <tbody>
-                {consumos.map((c) => (
+                {consumosCr.map((c) => (
                   <tr key={c.id}>
                     <td>{fechaLarga(c.fecha)}</td>
                     <td>{c.descripcion}{c.tarea_id && <span className="fee-tag">cronograma</span>}{c.entregable && /^https?:/i.test(c.entregable) && <> · <a href={c.entregable} target="_blank" rel="noreferrer">ver</a></>}</td>
@@ -251,6 +272,36 @@ export function FeeDetalle() {
         ) : !nuevo && <div className="empty">Todavía no hay piezas. En el cronograma, al crear una tarea de este cliente, elige este fee y los créditos que consume.</div>}
         <p className="muted" style={{ fontSize: 12, margin: 0 }}>Las piezas del cronograma se reservan al agendarlas y se descuentan solas cuando la tarea pasa a Terminada. Para cambiarlas, edita la tarea en el cronograma.</p>
       </section>
+
+      {rod && (
+        <section className="block" style={{ marginTop: 18 }}>
+          <h3>Bolsa de rodaje <small>· aparte de los créditos · lo no grabado pasa al mes siguiente</small></h3>
+          <div className="resumen">
+            <div className="card"><small>Saldo disponible hoy</small><b style={{ color: rod.saldoCr < 0 ? 'var(--danger)' : 'var(--ink)' }}>{num1(rod.saldoCr)} cr.</b><small>≈ {num1(rod.saldoCr / rod.cr.media)} medias jornadas · {rod.mesesCorridos} de {rod.meses} meses causados</small></div>
+            <div className="card"><small>Grabado</small><b>{num1(rod.usadosCr)} cr.</b><small>{cop(Math.round(rod.usadoValor))} de {cop(rod.valor)}</small></div>
+            <div className="card"><small>Queda del año</small><b>{num1(rod.restanteCr)} cr.</b><small>{rod.horas} h en la bolsa · cuota {cop(Math.round(rod.cuota))}/mes</small></div>
+          </div>
+          {rod.pasaTope && <p className="note nueva" style={{ margin: 0 }}>El saldo pasa del tope de {p.rodaje_tope_meses} meses acumulables: conviene agendar rodajes con el cliente.</p>}
+          {rod.saldoCr < 0 && <p className="note nueva" style={{ margin: 0 }}>Se ha grabado más de lo causado a la fecha: van adelantados.</p>}
+          <div className="row-inline wrap" style={{ gap: 8 }}>
+            <button type="button" className="btn btn-dark" onClick={() => agregarRodaje('media')}>+ Media jornada ({num1(rod.cr.media)} cr.)</button>
+            <button type="button" className="btn btn-light" onClick={() => agregarRodaje('completa')}>+ Jornada completa ({num1(rod.cr.completa)} cr.)</button>
+            <button type="button" className="btn btn-light" onClick={() => agregarRodaje('horas')}>+ Horas sueltas ({num1(rod.cr.hora)} cr. c/u)</button>
+          </div>
+          {consumosRod.length > 0 && (
+            <div className="tabla-wrap">
+              <table className="tabla">
+                <thead><tr><th>Fecha</th><th>Rodaje</th><th>Modalidad</th><th>Créditos</th><th /></tr></thead>
+                <tbody>{consumosRod.map((c) => (
+                  <tr key={c.id}><td>{fechaLarga(c.fecha)}</td><td>{c.descripcion}</td><td className="muted">{c.servicio}</td><td><b>{num1(c.creditos)}</b></td>
+                    <td><button type="button" className="icon-btn" aria-label={`Quitar ${c.descripcion}`} onClick={() => borrarConsumo(c)}>×</button></td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+          <p className="muted" style={{ fontSize: 12, margin: 0 }}>Las horas sueltas consumen más créditos que una media jornada planeada ({num1(rod.cr.hora * 4)} contra {num1(rod.cr.media)} por 4 horas).</p>
+        </section>
+      )}
 
       <section className="block" style={{ marginTop: 18 }}>
         <h3>Enlace para el cliente <small>· sin cuenta ni contraseña: solo ve este fee</small></h3>
@@ -290,7 +341,11 @@ export function FeePublico() {
 
   if (d === undefined) return <div className="pub"><div className="empty">Cargando…</div></div>;
   if (!d) return <div className="pub"><div className="empty">Este enlace no está disponible. Pídele uno nuevo a OLOVER Studio.</div></div>;
-  const r = resumenFee({ id: 'x', creditos: d.creditos, precio: 0 }, (d.consumos || []).map((c) => ({ ...c, paquete_id: 'x' })));
+  const todos = (d.consumos || []).map((c) => ({ ...c, paquete_id: 'x' }));
+  const r = resumenFee({ id: 'x', creditos: d.creditos, precio: 0 }, todos);
+  const rod = saldoRodaje({ id: 'x', inicio: d.inicio, meses: d.meses, valor_credito: d.valor_credito, rodaje_medias: d.rodaje_medias, rodaje_completas: d.rodaje_completas, rodaje_tope_meses: d.rodaje_tope_meses }, todos, d.rodaje_tarifas, hoyBogota());
+  const piezasPub = (d.consumos || []).filter((c) => c.bolsa !== 'rodaje');
+  const rodajesPub = (d.consumos || []).filter((c) => c.bolsa === 'rodaje');
   const fin = finVigencia(d.inicio, d.meses);
 
   return (
@@ -310,12 +365,12 @@ export function FeePublico() {
       <div className="fee-leyenda"><span><i className="fee-desc" /> Usados {num1(r.descontados)}</span><span><i className="fee-res" /> En producción {num1(r.reservados)}</span><span><i /> Disponibles {num1(r.disponibles)}</span></div>
 
       <h2>Piezas</h2>
-      {(d.consumos || []).length ? (
+      {piezasPub.length ? (
         <div className="tabla-wrap">
           <table className="tabla">
             <thead><tr><th>Fecha</th><th>Pieza</th><th>Créditos</th><th>Estado</th></tr></thead>
             <tbody>
-              {d.consumos.map((c, i) => (
+              {piezasPub.map((c, i) => (
                 <tr key={i}>
                   <td>{fechaLarga(c.fecha)}</td>
                   <td>{c.descripcion}{c.entregable && /^https?:/i.test(c.entregable) && <> · <a href={c.entregable} target="_blank" rel="noreferrer">ver entrega</a></>}<br /><small className="muted">{c.servicio}{c.cantidad ? ` × ${num1(c.cantidad)}` : ''}</small></td>
@@ -327,6 +382,24 @@ export function FeePublico() {
           </table>
         </div>
       ) : <div className="empty">Aún no hay piezas en tu plan.</div>}
+
+      {rod && (
+        <>
+          <h2>Bolsa de rodaje</h2>
+          <div className="pub-coin" style={{ marginTop: 0 }}>
+            <div><small>Disponible para grabar hoy</small><b>{num1(Math.max(0, rod.saldoCr))}</b><small>créditos de rodaje ≈ {num1(Math.max(0, rod.saldoCr) / rod.cr.media)} medias jornadas · lo no grabado pasa al mes siguiente</small></div>
+          </div>
+          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>Media jornada (4 h): {num1(rod.cr.media)} créditos · jornada completa (8 h): {num1(rod.cr.completa)} · hora suelta: {num1(rod.cr.hora)}. Planear en medias jornadas rinde más.</p>
+          {rodajesPub.length > 0 && (
+            <div className="tabla-wrap">
+              <table className="tabla">
+                <thead><tr><th>Fecha</th><th>Rodaje</th><th>Créditos</th></tr></thead>
+                <tbody>{rodajesPub.map((c, i) => <tr key={i}><td>{fechaLarga(c.fecha)}</td><td>{c.descripcion}<br /><small className="muted">{c.servicio}</small></td><td><b>{num1(c.creditos)}</b></td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
 
       {(d.servicios || []).length > 0 && (
         <>

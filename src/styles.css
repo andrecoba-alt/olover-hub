@@ -603,3 +603,12 @@ button { cursor: pointer; }
 .cap-unidad { display: block; margin: 6px auto 0; min-height: 28px; border: 1px solid #D9D9DE; border-radius: 8px; font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; padding: 0 4px; background: #fff; color: var(--ink); }
 .cap-tipos { display: flex; flex-direction: column; gap: 8px; border: 1px dashed var(--line); border-radius: 14px; padding: 14px; max-width: 520px; }
 .cap-tipos input { min-height: 38px; border: 1px solid #D9D9DE; border-radius: 9px; padding: 0 10px; }
+.rodaje-editor { border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; }
+.rodaje-res { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.rodaje-res > div { display: flex; flex-direction: column; gap: 2px; background: var(--soft); border-radius: 14px; padding: 12px 14px; }
+.rodaje-res small { color: var(--muted); font-size: 12px; }
+.rodaje-res b { font-size: 19px; }
+.rodaje-editor input[type="number"] { min-height: 40px; border: 1px solid #D9D9DE; border-radius: 10px; padding: 0 10px; }
+.comparar-editor { border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; }
+.comparar-editor input { min-height: 38px; }
+.comparar-editor td.num input { width: 150px; text-align: right; min-height: 36px; border: 1px solid #D9D9DE; border-radius: 9px; padding: 0 10px; }

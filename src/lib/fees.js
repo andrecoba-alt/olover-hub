@@ -1,6 +1,7 @@
 // Cuentas de un fee (plan de créditos activo): comprados, reservados, descontados y cuánto del prepagado falta por ejecutar.
 export function resumenFee(pq, consumos = []) {
-  const propios = consumos.filter((c) => c.paquete_id === pq.id);
+  // la bolsa de rodaje va aparte: aquí solo cuentan los créditos del fee
+  const propios = consumos.filter((c) => c.paquete_id === pq.id && c.bolsa !== 'rodaje');
   const creditos = Number(pq.creditos) || 0;
   const reservados = propios.filter((c) => c.estado === 'reservado').reduce((t, c) => t + Number(c.creditos || 0), 0);
   const descontados = propios.filter((c) => c.estado === 'descontado').reduce((t, c) => t + Number(c.creditos || 0), 0);

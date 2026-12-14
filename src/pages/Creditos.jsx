@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase.js';
 import { cop, fechaLarga, hoyBogota, miles } from '../lib/moneda.js';
 import DineroInput from '../components/DineroInput.jsx';
 import { anioCapacidad, horasServicio, modeloCapacidad } from '../lib/capacidad.js';
+import { bolsaRodaje, tarifasRodaje } from '../lib/rodaje.js';
 
 export const AREAS = {
   diseno: { label: 'Diseño', agenda: 'disenadores' },
@@ -210,6 +211,7 @@ function TarifasCreditos({ d, recargar }) {
       if (ajCambio) {
         const { error: e } = await supabase.from('credito_ajustes').update({
           valor_credito: Math.max(1, Math.round(Number(aj.valor_credito) || 0)), horas_mes_persona: Number(aj.horas_mes_persona) || 120, alerta_capacidad: Number(aj.alerta_capacidad) || 0.85,
+          rodaje: Object.fromEntries(Object.entries(tarifasRodaje(aj.rodaje)).map(([k, v]) => [k, Math.round(Number(v) || 0)])),
         }).eq('id', 1);
         if (e) throw e;
       }
@@ -247,6 +249,15 @@ function TarifasCreditos({ d, recargar }) {
           <label className="field">Avisar cuando el equipo pase de (%)<input type="number" min="10" max="100" step="5" value={Math.round(aj.alerta_capacidad * 100)} onChange={(e) => setAj({ ...aj, alerta_capacidad: Number(e.target.value) / 100 })} /></label>
         </div>
         <p className="muted">Si dejas vacíos los créditos de un servicio, se calculan solos: su valor ÷ {cop(vc)}. Escribe un número para fijarlo a mano. Cada servicio equivale a un número de piezas de un tipo (por ejemplo, una animación de 3 minutos = 3,5 animaciones de 1 minuto); sus horas salen solas de lo que saca el equipo en la pestaña Capacidad del equipo.</p>
+      </section>
+
+      <section className="block">
+        <h3>Producción audiovisual (bolsa de rodaje) <small>· lo que cuesta antes y en la bolsa del fee</small></h3>
+        <div className="grid3">
+          {[['hora', 'Hora suelta'], ['media_normal', 'Media jornada · tarifa normal'], ['media_plan', 'Media jornada · en bolsa'], ['completa_normal', 'Jornada completa · tarifa normal'], ['completa_plan', 'Jornada completa · en bolsa']].map(([k, l]) => (
+            <label key={k} className="field">{l}<DineroInput value={tarifasRodaje(aj.rodaje)[k]} onChange={(v) => setAj({ ...aj, rodaje: { ...tarifasRodaje(aj.rodaje), [k]: v } })} /></label>
+          ))}
+        </div>
       </section>
 
       <section className="block">
@@ -620,6 +631,8 @@ export function PaqueteEditor() {
       const campos = {
         nombre: pq.nombre.trim(), cliente_id: pq.cliente_id || null, estado, creditos, presupuesto: porPresupuesto ? presupuesto : null, valor_credito: vc,
         descuento: Number(pq.descuento) || 0, precio, meses: Number(pq.meses) || 12, inicio: pq.inicio || null, notas: pq.notas || '',
+        ahorro_etiqueta: (pq.ahorro_etiqueta || '').trim(),
+        rodaje_medias: Number(pq.rodaje_medias) || 0, rodaje_completas: Number(pq.rodaje_completas) || 0, rodaje_tope_meses: Number(pq.rodaje_tope_meses ?? 3) || 0,
         ejemplo: lineasEjemplo(pq.ejemplo).map(({ cantidad, texto, concepto, unidades, creditos: c }) => ({ cantidad, texto, concepto, unidades, creditos: c })),
       };
       let pid = id;
@@ -635,6 +648,7 @@ export function PaqueteEditor() {
       const { error: ei } = await supabase.from('paquete_items').insert(validos.map((it, i) => ({
         paquete_id: pid, posicion: i, servicio_id: it.servicio_id || null, concepto: it.concepto.trim(), descripcion: (it.descripcion || '').trim(),
         cantidad: Math.max(0, Number(it.cantidad) || 0), creditos_unidad: Number(it.creditos_unidad) || 0, horas_unidad: Number(it.horas_unidad) || 0, area: it.area || 'diseno',
+        precio_antes: Number(it.precio_antes) > 0 ? Math.round(Number(it.precio_antes)) : null,
       })));
       if (ei) throw ei;
       if (viejos?.length) await supabase.from('paquete_items').delete().in('id', viejos.map((v) => v.id));
@@ -652,7 +666,7 @@ export function PaqueteEditor() {
       import('../lib/planCreditosPdf.js'), import('../lib/cotizacionPdf.js'), supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
     ]);
     const [logo, marca, olocoin] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null), cargarOlocoin().catch(() => null)]);
-    return generarPlanCreditosPdf({ pq: { ...pq, creditos, precio, presupuesto: porPresupuesto ? presupuesto : null, valor_credito: vc }, items: validos, cliente, ajCot: aj.data || {}, logo, marca, olocoin });
+    return generarPlanCreditosPdf({ pq: { ...pq, creditos, precio, presupuesto: porPresupuesto ? presupuesto : null, valor_credito: vc }, items: validos, cliente, ajCot: aj.data || {}, logo, marca, olocoin, servicios: d.servicios, tarifasRodaje: d.ajustes.rodaje });
   };
   const verPdfPlan = async () => {
     const ventana = window.open('', '_blank');
@@ -857,6 +871,61 @@ export function PaqueteEditor() {
             <div><dt>Cada crédito le sale a</dt><dd>{cop(creditos ? precio / creditos : 0)}</dd></div>
           </dl>
         </div>
+        {validos.length > 0 && (
+          <section className="block comparar-editor">
+            <h3>Dónde está el ahorro <small>· sale en el PDF: compara cada pieza con lo que costaba antes</small></h3>
+            <label className="field" style={{ maxWidth: 360 }}>Comparar contra
+              <input value={pq.ahorro_etiqueta || ''} placeholder="Tarifa suelta" onChange={(e) => cambiarPq('ahorro_etiqueta', e.target.value)} />
+            </label>
+            <div className="tabla-wrap">
+              <table className="tabla items">
+                <thead><tr><th>Servicio</th><th className="num">{pq.ahorro_etiqueta || 'Tarifa suelta'} (c/u)</th><th className="num">En este plan (c/u)</th><th className="num">Ahorro</th></tr></thead>
+                <tbody>
+                  {validos.map((it) => {
+                    const sv = d.servicios.find((x) => x.id === it.servicio_id);
+                    const base = Number(it.precio_antes) > 0 ? Number(it.precio_antes) : Number(sv?.valor) || 0;
+                    const plan = valorDe(Number(it.creditos_unidad) || 0);
+                    const dif = base > 0 ? (base - plan) / base : 0;
+                    return (
+                      <tr key={it.k}>
+                        <td>{it.concepto}</td>
+                        <td className="num"><DineroInput ariaLabel={`Precio anterior de ${it.concepto}`} value={it.precio_antes ?? ''} placeholder={sv?.valor ? miles(sv.valor) : 'Precio anterior'} onChange={(v) => cambiarItem(it.k, { precio_antes: v })} /></td>
+                        <td className="num">{cop(plan)}</td>
+                        <td className="num" style={{ color: dif > 0 ? '#4d6407' : dif < 0 ? 'var(--danger)' : 'inherit', fontWeight: 700 }}>{base > 0 ? `${dif >= 0 ? '−' : '+'}${Math.abs(Math.round(dif * 100))} %` : '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="muted" style={{ margin: 0, fontSize: 12 }}>Si dejas el precio anterior vacío, se compara con la tarifa suelta de Tarifas. Por ejemplo, para comparar con el fee 2026, escribe "Fee 2026" y el valor que tenía cada pieza en ese fee. Las piezas que salgan más caras (en rojo) no aparecen en la página de ahorro del PDF.</p>
+          </section>
+        )}
+
+        {(() => {
+          const b = bolsaRodaje({ ...pq, valor_credito: vc }, d.ajustes.rodaje);
+          return (
+            <section className="block rodaje-editor">
+              <h3>Bolsa de producción audiovisual <small>· aparte de los créditos del fee: se cobra mes a mes y lo no usado pasa al mes siguiente</small></h3>
+              <div className="row-inline wrap" style={{ gap: 10 }}>
+                <label className="field" style={{ width: 170 }}>Medias jornadas (4 h)<input type="number" min="0" step="1" value={pq.rodaje_medias ?? 0} onChange={(e) => cambiarPq('rodaje_medias', e.target.value)} /></label>
+                <label className="field" style={{ width: 170 }}>Jornadas completas (8 h)<input type="number" min="0" step="1" value={pq.rodaje_completas ?? 0} onChange={(e) => cambiarPq('rodaje_completas', e.target.value)} /></label>
+                <label className="field" style={{ width: 200 }}>Saldo acumulable hasta (meses)<input type="number" min="0" max="12" step="1" value={pq.rodaje_tope_meses ?? 3} onChange={(e) => cambiarPq('rodaje_tope_meses', e.target.value)} /></label>
+              </div>
+              {b.valor > 0 ? (
+                <div className="rodaje-res">
+                  <div><small>Valor de la bolsa</small><b>{cop(b.valor)}</b><small>{cop(Math.round(b.cuota))} al mes · {b.horas} h de rodaje</small></div>
+                  <div><small>Ahorro frente a tarifa normal</small><b>{cop(b.ahorroNormal)}</b><small>{pct(b.valorNormal ? b.ahorroNormal / b.valorNormal : 0)} menos</small></div>
+                  <div><small>Ahorro frente a horas sueltas</small><b>{cop(b.ahorroHoras)}</b><small>{b.horas} h × {cop(b.t.hora)} = {cop(b.valorHoras)}</small></div>
+                </div>
+              ) : <p className="muted" style={{ margin: 0 }}>Sin bolsa de rodaje. Si el cliente graba, recomiéndale medias jornadas: rinden más que las horas sueltas.</p>}
+              <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+                Precios por jornada en bolsa: media {cop(b.t.media_plan)} ({cop(b.t.media_plan / 4)}/h) · completa {cop(b.t.completa_plan)} ({cop(b.t.completa_plan / 8)}/h) · hora suelta {cop(b.t.hora)}. En créditos: media jornada {num1(b.cr.media)}, completa {num1(b.cr.completa)}, hora suelta {num1(b.cr.hora)}. Se cambian en Tarifas en créditos.
+              </p>
+            </section>
+          );
+        })()}
+
         <div className="ejemplo-editor">
           <h3>Ejemplo de lo que puede obtener con sus créditos <small>· sale en el PDF del plan. Si lo dejas vacío, se arma solo con las piezas.</small></h3>
           {(pq.ejemplo || []).length > 0 && (
@@ -1238,7 +1307,8 @@ export function PropuestaEditor() {
         supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
       ]);
       const [logo, marca, olocoin] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null), cargarOlocoin().catch(() => null)]);
-      const hojas = [...opciones].sort((a1, b1) => (Number(a1.precio) || 0) - (Number(b1.precio) || 0)).map((o) => generarPlanCreditosPdf({ pq: o, items: o.items, cliente, ajCot: aj.data || {}, logo, marca, olocoin }).doc);
+      const [{ data: svs }, { data: ajc }] = await Promise.all([supabase.from('servicios').select('id, valor'), supabase.from('credito_ajustes').select('rodaje').eq('id', 1).single()]);
+      const hojas = [...opciones].sort((a1, b1) => (Number(a1.precio) || 0) - (Number(b1.precio) || 0)).map((o) => generarPlanCreditosPdf({ pq: o, items: o.items, cliente, ajCot: aj.data || {}, logo, marca, olocoin, servicios: svs || [], tarifasRodaje: ajc?.rodaje }).doc);
       const blob = await unirPdfs(hojas, p.titulo || 'Propuesta de planes');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
