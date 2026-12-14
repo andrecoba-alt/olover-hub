@@ -116,7 +116,7 @@ export function CotizacionEditor() {
     (async () => {
       const [s, c, a] = await Promise.all([
         supabase.from('servicios').select('id, nombre, valor').eq('activo', true).order('posicion').order('nombre'),
-        supabase.from('clientes').select('id, nombre').eq('activo', true).order('posicion'),
+        supabase.from('clientes').select('id, nombre, sin_iva').eq('activo', true).order('posicion'),
         supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
       ]);
       const e = s.error || c.error || a.error;
@@ -125,7 +125,7 @@ export function CotizacionEditor() {
       setCat({ servicios: s.data, clientes: c.data, ajustes: a.data });
 
       if (nueva) {
-        let base = { titulo: '', atencion: '', cliente_id: '', solicitud_id: null, prioridad_urgente: false, notas: '', estado: 'borrador', fecha: hoyBogota() };
+        let base = { titulo: '', atencion: '', cliente_id: '', solicitud_id: null, prioridad_urgente: false, notas: '', estado: 'borrador', fecha: hoyBogota(), iva: Number(a.data.iva ?? 0.19) };
         const solId = params.get('solicitud');
         let sol0 = null;
         if (solId) {
@@ -135,7 +135,8 @@ export function CotizacionEditor() {
           const { data } = await supabase.from('solicitudes').select('id, titulo, asunto, cliente, remitente_nombre, remitente_email').eq('id', solId).single();
           if (data) {
             sol0 = data;
-            base = { ...base, solicitud_id: data.id, titulo: data.titulo || data.asunto || '', cliente_id: c.data.find((x) => x.nombre === data.cliente)?.id || '' };
+            const cli = c.data.find((x) => x.nombre === data.cliente);
+            base = { ...base, solicitud_id: data.id, titulo: data.titulo || data.asunto || '', cliente_id: cli?.id || '', iva: cli?.sin_iva ? 0 : base.iva };
           }
         }
         if (vivo) setCot(base);
@@ -162,7 +163,9 @@ export function CotizacionEditor() {
   const editable = cot && (cot.estado === 'borrador' || cot.estado === 'aceptada');
   const aceptada = cot && cot.estado === 'aceptada';
   const recargo = cot ? (cot.prioridad_urgente ? Number(cat?.ajustes.recargo_prioridad ?? 0) : 0) : 0;
-  const ivaTasa = cot && !nueva ? Number(cot.iva) : Number(cat?.ajustes.iva ?? 0.19);
+  const ivaTasa = cot && cot.iva !== undefined && cot.iva !== null ? Number(cot.iva) : Number(cat?.ajustes.iva ?? 0.19);
+  const sinIva = ivaTasa === 0;
+  const ivaNormal = Number(cat?.ajustes.iva ?? 0.19);
   const t = useMemo(() => totales(items, recargo, ivaTasa), [items, recargo, ivaTasa]);
 
   const cambiarCot = (campo, valor) => { setCot((c) => ({ ...c, [campo]: valor })); setSucio(true); };
@@ -208,7 +211,7 @@ export function CotizacionEditor() {
       const calc = totales(validos, recargo, ivaTasa);
       const campos = {
         titulo: cot.titulo.trim(), atencion: (cot.atencion || '').trim(), cliente_id: cot.cliente_id || null, solicitud_id: cot.solicitud_id || null,
-        prioridad_urgente: !!cot.prioridad_urgente, recargo, iva: ivaTasa, subtotal: calc.subtotal, total: calc.total, notas: cot.notas || '',
+        prioridad_urgente: !!cot.prioridad_urgente, recargo, iva: ivaTasa, fact_sin_iva: ivaTasa === 0, subtotal: calc.subtotal, total: calc.total, notas: cot.notas || '',
       };
       let cotId = id;
       if (nueva) {
@@ -379,7 +382,11 @@ export function CotizacionEditor() {
           </label>
           {nuevoCliente === null ? (
             <label className="field">Cliente
-              <select value={cot.cliente_id} disabled={!editable && !nueva} onChange={(e) => (e.target.value === '__nuevo__' ? setNuevoCliente('') : cambiarCot('cliente_id', e.target.value))}>
+              <select value={cot.cliente_id} disabled={!editable && !nueva} onChange={(e) => {
+                if (e.target.value === '__nuevo__') { setNuevoCliente(''); return; }
+                const cli = cat.clientes.find((x) => x.id === e.target.value);
+                setCot((c) => ({ ...c, cliente_id: e.target.value, iva: cli?.sin_iva ? 0 : (Number(c.iva) === 0 && !cli?.sin_iva ? ivaNormal : c.iva) })); setSucio(true);
+              }}>
                 <option value="">— Sin cliente —</option>
                 {cat.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 <option value="__nuevo__">+ Agregar cliente nuevo…</option>
@@ -433,11 +440,27 @@ export function CotizacionEditor() {
             <input type="checkbox" disabled={!editable && !nueva} checked={!!cot.prioridad_urgente} onChange={(e) => cambiarCot('prioridad_urgente', e.target.checked)} />
             Recargo por prioridad ({Math.round(Number(cat.ajustes.recargo_prioridad) * 100)} %)
           </label>
+          <label className="check">
+            <input type="checkbox" disabled={!editable && !nueva} checked={sinIva} onChange={(e) => cambiarCot('iva', e.target.checked ? 0 : ivaNormal)} />
+            Sin IVA (entidad pública o exenta)
+          </label>
+          {cot.cliente_id && (() => {
+            const cli = cat.clientes.find((x) => x.id === cot.cliente_id);
+            if (!cli || !!cli.sin_iva === sinIva || (!editable && !nueva)) return null;
+            return (
+              <button type="button" className="small-link" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left' }} onClick={async () => {
+                const { error: e } = await supabase.from('clientes').update({ sin_iva: sinIva }).eq('id', cli.id);
+                if (e) { setError(e.message); return; }
+                setCat((x) => ({ ...x, clientes: x.clientes.map((k) => (k.id === cli.id ? { ...k, sin_iva: sinIva } : k)) }));
+                setAviso(sinIva ? `${cli.nombre}: sus próximas cotizaciones saldrán sin IVA.` : `${cli.nombre}: sus próximas cotizaciones llevarán IVA.`);
+              }}>{sinIva ? `Recordar: ${cli.nombre} siempre sin IVA` : `Recordar: ${cli.nombre} siempre con IVA`}</button>
+            );
+          })()}
           <dl>
             <div><dt>Suma de ítems</dt><dd>{cop(t.base)}</dd></div>
             {recargo > 0 && <div><dt>Recargo prioridad</dt><dd>{cop(t.recargoValor)}</dd></div>}
             <div><dt>Subtotal</dt><dd>{cop(t.subtotal)}</dd></div>
-            <div><dt>IVA ({Math.round(ivaTasa * 100)} %)</dt><dd>{cop(t.ivaValor)}</dd></div>
+            <div><dt>{sinIva ? 'IVA' : `IVA (${Math.round(ivaTasa * 100)} %)`}</dt><dd>{sinIva ? 'No aplica' : cop(t.ivaValor)}</dd></div>
             <div className="gran"><dt>Total</dt><dd>{cop(t.total)}</dd></div>
           </dl>
         </div>

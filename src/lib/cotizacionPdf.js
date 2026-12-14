@@ -163,7 +163,8 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
     fila(`Recargo por prioridad (${Math.round(recargo * 100)} %)`, cop(t.recargoValor));
   }
   fila('Subtotal', cop(t.subtotal));
-  fila(`IVA (${Math.round(Number(cot.iva) * 100)} %)`, cop(t.ivaValor));
+  if (Number(cot.iva) === 0) fila('IVA', 'No aplica');
+  else fila(`IVA (${Math.round(Number(cot.iva) * 100)} %)`, cop(t.ivaValor));
   const conCreditos = !!(creditos && creditos.total > 0);
   y += conCreditos ? 9.3 : 14; // más aire debajo del IVA
   const altoCaja = 11;
