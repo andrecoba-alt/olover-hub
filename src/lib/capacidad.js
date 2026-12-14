@@ -27,7 +27,9 @@ export function modeloCapacidad({ capPersonas = [], tasas = [], familias = [], p
   const gente = capPersonas.map((c) => {
     const diasMes = Math.max(0, cal.habiles - (Number(c.vacaciones) || 0)) / 12;
     const prod = Number(c.productivo) || 0;
-    return { ...c, nombre: nombre[c.persona_id] || '—', diasMes, horasMesTotal: diasMes * (Number(c.horas_dia) || 8), horasProd: diasMes * (Number(c.horas_dia) || 8) * prod, diasProd: diasMes * prod };
+    const hDia = Number(c.horas_dia) || 8;
+    // un "día" de pieza es una jornada de 8 h: quien trabaja menos horas tiene menos días completos al mes
+    return { ...c, nombre: nombre[c.persona_id] || '—', diasMes, horasMesTotal: diasMes * hDia, horasProd: diasMes * hDia * prod, diasProd: diasMes * (hDia / 8) * prod };
   });
   const porId = Object.fromEntries(gente.map((g) => [g.persona_id, g]));
   const piezasDe = (g, v) => {

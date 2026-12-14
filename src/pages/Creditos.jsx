@@ -472,9 +472,9 @@ function Capacidad({ d, recargar }) {
                     );
                   })}
                   <tr className="cap-fila-config">
-                    <td>Horas de trabajo al día</td>
+                    <td>Horas de trabajo al día (promedio)</td>
                     {gente.map((g) => <td key={g.persona_id} className={g.incluir ? '' : 'cap-off'}><input type="number" min="1" max="12" step="0.5" aria-label={`Horas al día de ${g.nombre}`} value={g.horas_dia ?? 8} onChange={(e) => setPersona(g.persona_id, { horas_dia: e.target.value })} /></td>)}
-                    <td colSpan={3} className="muted" style={{ fontSize: 12 }}>Jornada normal: 8 h</td>
+                    <td colSpan={3} className="muted" style={{ fontSize: 12 }}>Jornada normal: 8 h. Si varía por día, el promedio de la semana (horas de la semana ÷ 5)</td>
                   </tr>
                   <tr className="cap-fila-config">
                     <td>% de su tiempo en producción</td>
