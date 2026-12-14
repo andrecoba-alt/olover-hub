@@ -360,12 +360,16 @@ function Capacidad({ d, recargar }) {
       if (quitados.length) { const r = await supabase.from('capacidad_familias').delete().in('clave', quitados); if (r.error) throw r.error; }
       const rf = await supabase.from('capacidad_familias').upsert(fs.map(({ clave, area, nombre, orden }) => ({ clave, area, nombre: (nombre || '').trim() || 'Sin nombre', orden: orden || 0 })));
       if (rf.error) throw rf.error;
-      const r1 = await supabase.from('capacidad_personas').upsert(cp.map(({ persona_id, area, incluir, productivo, notas, vacaciones, horas_dia, unidad }) => {
+      // Solo se guarda lo que cambió en esta pantalla, para no pisar cambios hechos en otro lado
+      const igual = (a, b, campos) => campos.every((k) => String(a?.[k] ?? '') === String(b?.[k] ?? ''));
+      const cpCambiadas = cp.filter((x) => !igual(x, d.capPersonas.find((y) => y.persona_id === x.persona_id), ['incluir', 'productivo', 'horas_dia', 'unidad', 'notas']));
+      const tsCambiadas = ts.filter((x) => !igual(x, d.tasas.find((y) => y.persona_id === x.persona_id && y.familia === x.familia), ['valor', 'estimado']) || cpCambiadas.some((c) => c.persona_id === x.persona_id));
+      const r1 = !cpCambiadas.length ? { error: null } : await supabase.from('capacidad_personas').upsert(cpCambiadas.map(({ persona_id, area, incluir, productivo, notas, vacaciones, horas_dia, unidad }) => {
         const g = m.gente.find((x) => x.persona_id === persona_id);
         return { persona_id, area, incluir, productivo: Number(productivo) || 0, notas: notas || '', vacaciones: 0, horas_dia: Number(horas_dia) || 8, horas_mes: Math.round((g?.horasMesTotal || 0) * 10) / 10, unidad: unidad || 'dias_pieza' };
       }));
       if (r1.error) throw r1.error;
-      const r2 = await supabase.from('capacidad_tasas').upsert(ts.map(({ persona_id, familia, valor, estimado }) => ({
+      const r2 = !tsCambiadas.length ? { error: null } : await supabase.from('capacidad_tasas').upsert(tsCambiadas.map(({ persona_id, familia, valor, estimado }) => ({
         persona_id, familia, valor: Number(valor) || null,
         dias_pieza: m.diasPieza(persona_id, familia) ? Math.round(m.diasPieza(persona_id, familia) * 100) / 100 : null,
         piezas_mes: Math.round(m.tasa(persona_id, familia) * 10) / 10, estimado: !!estimado,
