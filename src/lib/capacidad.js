@@ -30,10 +30,24 @@ export function modeloCapacidad({ capPersonas = [], tasas = [], familias = [], p
     return { ...c, nombre: nombre[c.persona_id] || '—', diasMes, horasMesTotal: diasMes * (Number(c.horas_dia) || 8), horasProd: diasMes * (Number(c.horas_dia) || 8) * prod, diasProd: diasMes * prod };
   });
   const porId = Object.fromEntries(gente.map((g) => [g.persona_id, g]));
+  const piezasDe = (g, v) => {
+    if (!g || !(v > 0)) return 0;
+    if (g.unidad === 'por_dia') return v * g.diasMes;
+    if (g.unidad === 'por_semana') return (v * g.diasMes) / 5;
+    return g.diasProd / v;
+  };
+  // pasa piezas al mes a la unidad de la persona (para cambiar de unidad sin perder el dato)
+  const aUnidad = (g, piezas, unidad = g.unidad) => {
+    if (!(piezas > 0)) return '';
+    const r = unidad === 'por_dia' ? piezas / g.diasMes : unidad === 'por_semana' ? (piezas * 5) / g.diasMes : g.diasProd / piezas;
+    return Math.round(r * 100) / 100;
+  };
   const incluidos = gente.filter((g) => g.incluir);
-  const diasPieza = (pid, fam) => Number(tasas.find((t) => t.persona_id === pid && t.familia === fam)?.dias_pieza) || 0;
-  // piezas al mes de esa persona si todo su tiempo de producción fuera para ese tipo de pieza
-  const tasa = (pid, fam) => { const dp = diasPieza(pid, fam); const g = porId[pid]; return dp > 0 && g ? g.diasProd / dp : 0; };
+  const valor = (pid, fam) => { const t = tasas.find((x) => x.persona_id === pid && x.familia === fam); return Number(t?.valor ?? t?.dias_pieza) || 0; };
+  // piezas al mes de esa persona si todo su tiempo fuera para ese tipo de pieza, según cómo se mide:
+  //  días por pieza (sobre su tiempo de producción) · piezas por día · piezas por semana (semanas reales = días del mes ÷ 5)
+  const tasa = (pid, fam) => piezasDe(porId[pid], valor(pid, fam));
+  const diasPieza = (pid, fam) => { const p = tasa(pid, fam); const g = porId[pid]; return p > 0 && g ? g.diasProd / p : 0; };
   const fam = {};
   familias.forEach((f) => {
     const quienes = incluidos.filter((g) => g.area === f.area && tasa(g.persona_id, f.clave) > 0);
@@ -47,7 +61,7 @@ export function modeloCapacidad({ capPersonas = [], tasas = [], familias = [], p
     const h = g.reduce((s, x) => s + x.horasProd, 0);
     areas[a] = { personas: g.length, horasProd: h, horasPersona: g.length ? h / g.length : 120 };
   });
-  return { anio, cal, gente, incluidos, tasa, diasPieza, fam, areas };
+  return { anio, cal, gente, porId, incluidos, tasa, diasPieza, valor, aUnidad, fam, areas };
 }
 
 // Horas reales del equipo para un servicio (si tiene tipo de pieza); si no, las horas guardadas.

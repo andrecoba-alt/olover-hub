@@ -327,22 +327,31 @@ function Capacidad({ d, recargar }) {
   const setTasa = (pid, fam, v) => {
     setTs((arr) => {
       const ya = arr.find((t) => t.persona_id === pid && t.familia === fam);
-      return ya ? arr.map((t) => (t === ya ? { ...t, dias_pieza: v, estimado: false } : t)) : [...arr, { persona_id: pid, familia: fam, dias_pieza: v, piezas_mes: 0, estimado: false }];
+      return ya ? arr.map((t) => (t === ya ? { ...t, valor: v, estimado: false } : t)) : [...arr, { persona_id: pid, familia: fam, valor: v, piezas_mes: 0, estimado: false }];
     });
     setSucio(true);
   };
   const tasaObj = (pid, fam) => ts.find((t) => t.persona_id === pid && t.familia === fam);
+  // Cambiar cómo se mide una persona convierte sus valores para que la capacidad no cambie
+  const cambiarUnidad = (pid, unidad) => {
+    const g = m.porId[pid];
+    setTs((arr) => arr.map((t) => (t.persona_id === pid ? { ...t, valor: m.aUnidad({ ...g, unidad }, m.tasa(pid, t.familia), unidad) } : t)));
+    setPersona(pid, { unidad });
+  };
+  const UNIDADES = { dias_pieza: 'Días por pieza', por_dia: 'Piezas por día', por_semana: 'Piezas por semana' };
 
   const guardar = async () => {
     setGuardando(true); setMsg('');
     try {
-      const r1 = await supabase.from('capacidad_personas').upsert(cp.map(({ persona_id, area, incluir, productivo, notas, vacaciones, horas_dia }) => {
+      const r1 = await supabase.from('capacidad_personas').upsert(cp.map(({ persona_id, area, incluir, productivo, notas, vacaciones, horas_dia, unidad }) => {
         const g = m.gente.find((x) => x.persona_id === persona_id);
-        return { persona_id, area, incluir, productivo: Number(productivo) || 0, notas: notas || '', vacaciones: Number(vacaciones) || 0, horas_dia: Number(horas_dia) || 8, horas_mes: Math.round((g?.horasMesTotal || 0) * 10) / 10 };
+        return { persona_id, area, incluir, productivo: Number(productivo) || 0, notas: notas || '', vacaciones: Number(vacaciones) || 0, horas_dia: Number(horas_dia) || 8, horas_mes: Math.round((g?.horasMesTotal || 0) * 10) / 10, unidad: unidad || 'dias_pieza' };
       }));
       if (r1.error) throw r1.error;
-      const r2 = await supabase.from('capacidad_tasas').upsert(ts.map(({ persona_id, familia, dias_pieza, estimado }) => ({
-        persona_id, familia, dias_pieza: Number(dias_pieza) || null, piezas_mes: Math.round(m.tasa(persona_id, familia) * 10) / 10, estimado: !!estimado,
+      const r2 = await supabase.from('capacidad_tasas').upsert(ts.map(({ persona_id, familia, valor, estimado }) => ({
+        persona_id, familia, valor: Number(valor) || null,
+        dias_pieza: m.diasPieza(persona_id, familia) ? Math.round(m.diasPieza(persona_id, familia) * 100) / 100 : null,
+        piezas_mes: Math.round(m.tasa(persona_id, familia) * 10) / 10, estimado: !!estimado,
       })));
       if (r2.error) throw r2.error;
       const r3 = await supabase.from('credito_ajustes').update({ dedicacion: ded }).eq('id', 1);
@@ -394,10 +403,13 @@ function Capacidad({ d, recargar }) {
               <table className="tabla items cap-tabla">
                 <thead>
                   <tr>
-                    <th>Tipo de pieza<br /><small className="muted" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 500 }}>días de trabajo que le toma una pieza (0,5 = medio día)</small></th>
+                    <th>Tipo de pieza<br /><small className="muted" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 500 }}>debajo de cada nombre eliges cómo medirla</small></th>
                     {gente.map((g) => (
                       <th key={g.persona_id} className={g.incluir ? '' : 'cap-off'}>
                         <label className="cap-quien"><input type="checkbox" checked={g.incluir} onChange={(e) => setPersona(g.persona_id, { incluir: e.target.checked })} /> {g.nombre}</label>
+                        <select className="cap-unidad" aria-label={`Cómo se mide ${g.nombre}`} value={g.unidad || 'dias_pieza'} onChange={(e) => cambiarUnidad(g.persona_id, e.target.value)}>
+                          {Object.entries({ dias_pieza: 'Días x pieza', por_dia: 'Por día', por_semana: 'Por semana' }).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                        </select>
                       </th>
                     ))}
                     <th className="cap-tot">Piezas al mes<br />equipo al 100 %</th>
@@ -415,8 +427,8 @@ function Capacidad({ d, recargar }) {
                           const t = tasaObj(g.persona_id, f.clave);
                           return (
                             <td key={g.persona_id} className={g.incluir ? '' : 'cap-off'}>
-                              <input type="number" min="0" step="0.25" aria-label={`Días por ${f.nombre} de ${g.nombre}`} className={t?.estimado ? 'cap-est' : ''} title={t?.estimado ? 'Valor estimado de arranque: cámbialo por el real' : ''}
-                                value={t?.dias_pieza ?? ''} onChange={(e) => setTasa(g.persona_id, f.clave, e.target.value)} />
+                              <input type="number" min="0" step={g.unidad === 'por_semana' ? 1 : 0.25} aria-label={`${UNIDADES[g.unidad || 'dias_pieza']} de ${f.nombre} de ${g.nombre}`} className={t?.estimado ? 'cap-est' : ''} title={t?.estimado ? 'Valor estimado de arranque: cámbialo por el real' : ''}
+                                value={t?.valor ?? t?.dias_pieza ?? ''} onChange={(e) => setTasa(g.persona_id, f.clave, e.target.value)} />
                               {m.tasa(g.persona_id, f.clave) > 0 && <small className="cap-deriv">{num1(m.tasa(g.persona_id, f.clave))} al mes</small>}
                             </td>
                           );
@@ -460,7 +472,7 @@ function Capacidad({ d, recargar }) {
           </section>
         );
       })}
-      <p className="muted" style={{ fontSize: 12 }}>Escribe en cada casilla cuántos días de trabajo le toma a esa persona una pieza; el Hub lo convierte en piezas al mes con los días hábiles reales del año, sus vacaciones y su % de producción. Los números en gris claro son estimados de arranque (salen de las horas que había en Tarifas); al escribir el real quedan en negro. Cada servicio de Tarifas equivale a una cantidad de estas piezas (por ejemplo, una animación de 3 minutos ≈ 3,5 animaciones de 1 minuto), y con eso se calculan sus horas reales.</p>
+      <p className="muted" style={{ fontSize: 12 }}>Debajo de cada nombre eliges cómo la mides: <b>días por pieza</b> (0,5 = medio día; se cuenta sobre su % de producción), <b>piezas por día</b> en un día normal, o <b>piezas por semana</b> (útil para quien trabaja unos días medio tiempo). El Hub lo convierte en piezas al mes con los días hábiles reales del año y sus vacaciones (una semana = 5 días hábiles). Los números en gris claro son estimados de arranque (salen de las horas que había en Tarifas); al escribir el real quedan en negro. Cada servicio de Tarifas equivale a una cantidad de estas piezas (por ejemplo, una animación de 3 minutos ≈ 3,5 animaciones de 1 minuto), y con eso se calculan sus horas reales.</p>
 
       {(sucio || msg) && (
         <div className="barra-guardar">
