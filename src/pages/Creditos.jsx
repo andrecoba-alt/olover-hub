@@ -199,6 +199,26 @@ function ListaPaquetes({ d }) {
 
 function TarifasCreditos({ d, recargar }) {
   const [aj, setAj] = useState(d.ajustes);
+  const [nuevoSv, setNuevoSv] = useState(null);
+  const areaDeCategoria = (c) => ({ diseno: 'diseno', animacion: 'animacion', edicion: 'animacion', audiovisual: 'audiovisual' }[c] || 'externo');
+  const crearServicio = async () => {
+    const nombre = (nuevoSv.nombre || '').trim();
+    if (!nombre) { setError('Escribe el nombre del servicio.'); return; }
+    if (d.servicios.some((x) => x.activo && x.nombre.toLowerCase() === nombre.toLowerCase())) { setError('Ya hay un servicio con ese nombre.'); return; }
+    const inactivo = d.servicios.find((x) => !x.activo && x.nombre.toLowerCase() === nombre.toLowerCase());
+    const campos = { nombre, categoria: nuevoSv.categoria, area: areaDeCategoria(nuevoSv.categoria), valor: Math.round(Number(nuevoSv.valor) || 0), descripcion: (nuevoSv.descripcion || '').trim(), activo: true, en_paquetes: true };
+    const r = inactivo
+      ? await supabase.from('servicios').update(campos).eq('id', inactivo.id)
+      : await supabase.from('servicios').insert({ ...campos, posicion: Math.max(0, ...d.servicios.map((x) => x.posicion || 0)) + 1 });
+    if (r.error) { setError(r.error.message); return; }
+    setNuevoSv(null); setError(''); setAviso(`"${nombre}" agregado.`); recargar();
+  };
+  const quitarServicio = async (sv) => {
+    if (!window.confirm(`¿Quitar "${sv.nombre}" del tarifario? Las cotizaciones y planes que ya lo tienen no cambian.`)) return;
+    const r = await supabase.from('servicios').update({ activo: false }).eq('id', sv.id);
+    if (r.error) { setError(r.error.message); return; }
+    setAviso(`"${sv.nombre}" quitado del tarifario.`); recargar();
+  };
   const [cambios, setCambios] = useState({});
   const [buscar, setBuscar] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -276,14 +296,33 @@ function TarifasCreditos({ d, recargar }) {
             <button type="button" className="btn btn-dark" disabled={!hay || guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar cambios'}</button>
           </div>
         </div>
+        {nuevoSv ? (
+          <div className="nuevo-servicio">
+            <label className="field" style={{ gridColumn: 'span 2' }}>Nombre del servicio<input autoFocus value={nuevoSv.nombre} onChange={(e) => setNuevoSv({ ...nuevoSv, nombre: e.target.value })} placeholder="Ej.: Reel editado con material grabado" /></label>
+            <label className="field">Categoría
+              <select value={nuevoSv.categoria} onChange={(e) => setNuevoSv({ ...nuevoSv, categoria: e.target.value })}>
+                {CATEGORIAS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+            <label className="field">Valor (COP, sin IVA)<DineroInput value={nuevoSv.valor} onChange={(v) => setNuevoSv({ ...nuevoSv, valor: v })} placeholder="Ej.: 450.000" /></label>
+            <label className="field" style={{ gridColumn: '1 / -1' }}>Descripción para el cliente<input value={nuevoSv.descripcion} onChange={(e) => setNuevoSv({ ...nuevoSv, descripcion: e.target.value })} placeholder="Qué incluye. Ej.: … Incluye 2 rondas de ajustes." /></label>
+            <div className="row-inline" style={{ gridColumn: '1 / -1', gap: 8 }}>
+              <button type="button" className="btn btn-dark" onClick={crearServicio}>Agregar al tarifario</button>
+              <button type="button" className="btn btn-light" onClick={() => { setNuevoSv(null); setError(''); }}>Cancelar</button>
+              <small className="muted">Después le asignas su tipo de pieza en "Equivale a" para que el Hub calcule sus horas.</small>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="btn-dashed" style={{ alignSelf: 'flex-start' }} onClick={() => setNuevoSv({ nombre: '', categoria: 'diseno', valor: '', descripcion: '' })}>+ Agregar servicio</button>
+        )}
         <div className="tabla-wrap">
           <table className="tabla items tabla-creditos">
-            <thead><tr><th>Servicio</th><th>Descripción para el cliente</th><th className="num">Valor</th><th className="num">Créditos</th><th>Equivale a</th><th className="num">Horas equipo</th><th>Área</th><th>En paquetes</th></tr></thead>
+            <thead><tr><th>Servicio</th><th>Descripción para el cliente</th><th className="num">Valor</th><th className="num">Créditos</th><th>Equivale a</th><th className="num">Horas equipo</th><th>Área</th><th>En paquetes</th><th aria-label="Quitar" /></tr></thead>
             <tbody>
               {CATEGORIAS.flatMap(([cat, catLabel]) => {
                 const deCat = visibles.filter((x) => categoriaDe({ ...x, categoria: valorDe(x, 'categoria') }) === cat);
                 if (!deCat.length) return [];
-                return [<tr key={'cat-' + cat} className="fila-categoria"><td colSpan={8}>{catLabel} <small>· {deCat.length}</small></td></tr>, ...deCat.map((s) => {
+                return [<tr key={'cat-' + cat} className="fila-categoria"><td colSpan={9}>{catLabel} <small>· {deCat.length}</small></td></tr>, ...deCat.map((s) => {
                 const valorAct = Number(valorDe(s, "valor")) || 0;
                 const auto = valorAct > 0 ? Math.max(1, Math.round(valorAct / vc)) : 0;
                 const cr = valorDe(s, 'creditos');
@@ -326,6 +365,7 @@ function TarifasCreditos({ d, recargar }) {
                       </select>
                     </td>
                     <td><input type="checkbox" aria-label={`Usar ${s.nombre} en paquetes`} checked={!!valorDe(s, 'en_paquetes')} onChange={(e) => editar(s.id, { en_paquetes: e.target.checked })} /></td>
+                    <td><button type="button" className="icon-btn danger" aria-label={`Quitar ${s.nombre}`} title="Quitar del tarifario" onClick={() => quitarServicio(s)}>×</button></td>
                   </tr>
                 );
               })];
