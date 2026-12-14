@@ -218,6 +218,7 @@ function TarifasCreditos({ d, recargar }) {
       }
       for (const [id, p] of Object.entries(cambios)) {
         const parche = {};
+        if ('valor' in p) parche.valor = Math.max(0, Math.round(Number(p.valor) || 0));
         if ('creditos' in p) parche.creditos = p.creditos === '' || p.creditos === null ? null : Number(p.creditos);
         if ('horas' in p) parche.horas = Number(p.horas) || 0;
         if ('area' in p) parche.area = p.area;
@@ -274,13 +275,17 @@ function TarifasCreditos({ d, recargar }) {
             <thead><tr><th>Servicio</th><th>Descripción para el cliente</th><th className="num">Valor</th><th className="num">Créditos</th><th>Equivale a</th><th className="num">Horas equipo</th><th>Área</th><th>En paquetes</th></tr></thead>
             <tbody>
               {visibles.map((s) => {
-                const auto = Number(s.valor) > 0 ? Math.max(1, Math.round(Number(s.valor) / vc)) : 0;
+                const valorAct = Number(valorDe(s, "valor")) || 0;
+                const auto = valorAct > 0 ? Math.max(1, Math.round(valorAct / vc)) : 0;
                 const cr = valorDe(s, 'creditos');
                 return (
                   <tr key={s.id} className={valorDe(s, 'en_paquetes') ? '' : 'apagada'}>
                     <td>{s.nombre}</td>
                     <td><textarea rows={2} className="desc-input" aria-label={`Descripción de ${s.nombre}`} placeholder="Qué incluye, formatos, rondas de cambios…" value={valorDe(s, 'descripcion') ?? ''} onChange={(e) => editar(s.id, { descripcion: e.target.value })} /></td>
-                    <td className="num">{cop(s.valor)}{Number(s.valor_2026) > 0 && Number(s.valor_2026) !== Number(s.valor) && <small className="valor-antes">2026: {cop(s.valor_2026)}</small>}</td>
+                    <td className="num td-valor">
+                      <DineroInput ariaLabel={`Valor de ${s.nombre}`} value={valorDe(s, 'valor') ?? ''} onChange={(v) => editar(s.id, { valor: v })} />
+                      {Number(s.valor_2026) > 0 && <small className="valor-antes">2026: {cop(s.valor_2026)}</small>}
+                    </td>
                     <td className="num"><input type="number" min="0" step="0.5" aria-label={`Créditos de ${s.nombre}`} placeholder={String(auto)} value={cr ?? ''} onChange={(e) => editar(s.id, { creditos: e.target.value })} /></td>
                     <td className="equiv">
                       {(() => {
