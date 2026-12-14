@@ -243,6 +243,7 @@ function TarifasCreditos({ d, recargar }) {
       }
       for (const [id, p] of Object.entries(cambios)) {
         const parche = {};
+        if ('nombre' in p) { const n = (p.nombre || '').trim(); if (!n) throw new Error('Un servicio no puede quedar sin nombre.'); parche.nombre = n; }
         if ('valor' in p) parche.valor = Math.max(0, Math.round(Number(p.valor) || 0));
         if ('categoria' in p) parche.categoria = p.categoria || null;
         if ('creditos' in p) parche.creditos = p.creditos === '' || p.creditos === null ? null : Number(p.creditos);
@@ -329,7 +330,7 @@ function TarifasCreditos({ d, recargar }) {
                 return (
                   <tr key={s.id} className={valorDe(s, 'en_paquetes') ? '' : 'apagada'}>
                     <td>
-                      {s.nombre}
+                      <input className="nombre-servicio" aria-label={`Nombre de ${s.nombre}`} value={valorDe(s, 'nombre') ?? ''} onChange={(e) => editar(s.id, { nombre: e.target.value })} />
                       <select className="cat-select" aria-label={`Categoría de ${s.nombre}`} value={categoriaDe({ ...s, categoria: valorDe(s, 'categoria') })} onChange={(e) => editar(s.id, { categoria: e.target.value })}>
                         {CATEGORIAS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                       </select>
@@ -777,7 +778,7 @@ export function PaqueteEditor() {
   const actualizarTarifas = () => {
     setItems((arr) => arr.map((it) => {
       const sv = servicios.find((x) => x.id === it.servicio_id);
-      return sv ? { ...it, creditos_unidad: creditosDe(sv, vc), horas_unidad: Math.round(horasServicio(sv, d.modelo) * 10) / 10, area: sv.area || 'diseno', descripcion: sv.descripcion || it.descripcion || '' } : it;
+      return sv ? { ...it, concepto: sv.nombre || it.concepto, creditos_unidad: creditosDe(sv, vc), horas_unidad: Math.round(horasServicio(sv, d.modelo) * 10) / 10, area: sv.area || 'diseno', descripcion: sv.descripcion || it.descripcion || '' } : it;
     }));
     setSucio(true);
   };

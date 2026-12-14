@@ -618,5 +618,8 @@ button { cursor: pointer; }
 .fila-categoria td small { color: #c8cee0; font-weight: 500; }
 .tabla-creditos .cat-select { display: block; margin-top: 6px; min-height: 28px; border: 1px solid #D9D9DE; border-radius: 8px; font-size: 11px; color: var(--muted); background: #fff; max-width: 190px; }
 .tabla-creditos td select.cat-select { min-height: 26px; height: 26px; padding: 0 6px; font-size: 11px; width: auto; max-width: 180px; }
+.tabla-creditos input.nombre-servicio { width: 100%; min-width: 180px; font-weight: 600; font-size: 13px; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; text-align: left; }
+.tabla-creditos input.nombre-servicio:hover { border-color: #D9D9DE; }
+.tabla-creditos input.nombre-servicio:focus { border-color: #3d7bd9; background: #fff; outline: none; }
 .nuevo-servicio { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
 @media (max-width: 760px) { .nuevo-servicio { grid-template-columns: 1fr; } .nuevo-servicio > * { grid-column: auto !important; } }
