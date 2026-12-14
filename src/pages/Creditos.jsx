@@ -317,7 +317,20 @@ function Capacidad({ d, recargar }) {
   const [anio, setAnio] = useState(anioCapacidad());
   useEffect(() => { setCp(d.capPersonas.map((x) => ({ ...x }))); setTs(d.tasas.map((x) => ({ ...x }))); setDed(Number(d.ajustes.dedicacion ?? 0.5)); setSucio(false); }, [d]);
 
-  const m = useMemo(() => modeloCapacidad({ capPersonas: cp, tasas: ts, familias: d.familias, personas: d.personas, anio }), [cp, ts, d.familias, d.personas, anio]);
+  const [fs, setFs] = useState(() => d.familias.map((x) => ({ ...x })));
+  const [editTipos, setEditTipos] = useState(null); // área cuyos tipos de pieza se están editando
+  useEffect(() => { setFs(d.familias.map((x) => ({ ...x }))); }, [d.familias]);
+  const m = useMemo(() => modeloCapacidad({ capPersonas: cp.map((x) => ({ ...x, vacaciones: 0 })), tasas: ts, familias: fs, personas: d.personas, anio }), [cp, ts, fs, d.personas, anio]);
+  const cambiarTipo = (clave, nombre) => { setFs((arr) => arr.map((f) => (f.clave === clave ? { ...f, nombre } : f))); setSucio(true); };
+  const quitarTipo = (f) => {
+    const usan = d.servicios.filter((s) => s.familia === f.clave).length;
+    if (!window.confirm(`¿Quitar "${f.nombre}"?${usan ? ` ${usan} servicio${usan > 1 ? 's' : ''} de Tarifas quedarán sin tipo de pieza (sus horas se escriben a mano).` : ''}`)) return;
+    setFs((arr) => arr.filter((x) => x.clave !== f.clave)); setTs((arr) => arr.filter((t) => t.familia !== f.clave)); setSucio(true);
+  };
+  const agregarTipo = (area) => {
+    const clave = 'f_' + crypto.randomUUID().slice(0, 8);
+    setFs((arr) => [...arr, { clave, area, nombre: '', orden: Math.max(0, ...arr.map((x) => x.orden || 0)) + 1, nueva: true }]); setSucio(true);
+  };
   const dTmp = useMemo(() => ({ ...d, modelo: m, ajustes: { ...d.ajustes, dedicacion: ded } }), [d, m, ded]);
   const cap = calcularCapacidad(dTmp);
   const alerta = Number(d.ajustes.alerta_capacidad);
@@ -343,9 +356,13 @@ function Capacidad({ d, recargar }) {
   const guardar = async () => {
     setGuardando(true); setMsg('');
     try {
+      const quitados = d.familias.filter((f) => !fs.some((x) => x.clave === f.clave)).map((f) => f.clave);
+      if (quitados.length) { const r = await supabase.from('capacidad_familias').delete().in('clave', quitados); if (r.error) throw r.error; }
+      const rf = await supabase.from('capacidad_familias').upsert(fs.map(({ clave, area, nombre, orden }) => ({ clave, area, nombre: (nombre || '').trim() || 'Sin nombre', orden: orden || 0 })));
+      if (rf.error) throw rf.error;
       const r1 = await supabase.from('capacidad_personas').upsert(cp.map(({ persona_id, area, incluir, productivo, notas, vacaciones, horas_dia, unidad }) => {
         const g = m.gente.find((x) => x.persona_id === persona_id);
-        return { persona_id, area, incluir, productivo: Number(productivo) || 0, notas: notas || '', vacaciones: Number(vacaciones) || 0, horas_dia: Number(horas_dia) || 8, horas_mes: Math.round((g?.horasMesTotal || 0) * 10) / 10, unidad: unidad || 'dias_pieza' };
+        return { persona_id, area, incluir, productivo: Number(productivo) || 0, notas: notas || '', vacaciones: 0, horas_dia: Number(horas_dia) || 8, horas_mes: Math.round((g?.horasMesTotal || 0) * 10) / 10, unidad: unidad || 'dias_pieza' };
       }));
       if (r1.error) throw r1.error;
       const r2 = await supabase.from('capacidad_tasas').upsert(ts.map(({ persona_id, familia, valor, estimado }) => ({
@@ -385,19 +402,34 @@ function Capacidad({ d, recargar }) {
         </div>
         <p style={{ margin: 0 }}>
           {m.cal.entreSemana} días entre semana − {m.cal.festivos} festivos de Colombia que caen entre semana = <b>{m.cal.habiles} días hábiles</b> ({num1(m.cal.habiles / 12)} al mes en promedio).
-          Menos las vacaciones de cada persona, quedan unos <b>{num1((m.cal.habiles - 15) / 12)} días al mes</b> por persona con 15 días de vacaciones.
+          Las vacaciones no se descuentan: si alguien sale, esa capacidad se suple con otra persona.
         </p>
       </section>
 
       {AREAS_EQUIPO.map((area) => {
         const gente = m.gente.filter((g) => g.area === area);
-        const fams = d.familias.filter((f) => f.area === area);
+        const fams = fs.filter((f) => f.area === area);
         const incl = gente.filter((g) => g.incluir);
         const c = cap[area];
         if (!gente.length) return null;
         return (
           <section key={area} className="block cap-area">
-            <div className="cap-head"><h3>{AREAS[area].label} <small>· {incl.length} persona{incl.length === 1 ? '' : 's'} · {num1(m.areas[area].horasProd)} h de producción al mes</small></h3></div>
+            <div className="cap-head row-inline wrap" style={{ justifyContent: 'space-between' }}>
+              <h3>{AREAS[area].label} <small>· {incl.length} persona{incl.length === 1 ? '' : 's'} · {num1(m.areas[area].horasProd)} h de producción al mes</small></h3>
+              <button type="button" className="btn btn-light btn-sm" onClick={() => setEditTipos(editTipos === area ? null : area)}>{editTipos === area ? 'Listo' : 'Cambiar tipos de pieza'}</button>
+            </div>
+            {editTipos === area && (
+              <div className="cap-tipos">
+                {fams.map((f) => (
+                  <div key={f.clave} className="row-inline" style={{ gap: 8 }}>
+                    <input aria-label="Nombre del tipo de pieza" value={f.nombre} placeholder="Ej.: Video de 15 seg" onChange={(e) => cambiarTipo(f.clave, e.target.value)} style={{ flex: 1 }} />
+                    <button type="button" className="icon-btn" aria-label={`Quitar ${f.nombre}`} onClick={() => quitarTipo(f)}>×</button>
+                  </div>
+                ))}
+                <button type="button" className="btn-dashed" onClick={() => agregarTipo(area)}>+ Agregar tipo de pieza</button>
+                <small className="muted">Los servicios de Tarifas se asignan a estos tipos en la columna "Equivale a".</small>
+              </div>
+            )}
 
             <div className="tabla-wrap">
               <table className="tabla items cap-tabla">
@@ -440,11 +472,6 @@ function Capacidad({ d, recargar }) {
                     );
                   })}
                   <tr className="cap-fila-config">
-                    <td>Vacaciones (días hábiles al año)</td>
-                    {gente.map((g) => <td key={g.persona_id} className={g.incluir ? '' : 'cap-off'}><input type="number" min="0" max="60" step="1" aria-label={`Vacaciones de ${g.nombre}`} value={g.vacaciones ?? 15} onChange={(e) => setPersona(g.persona_id, { vacaciones: e.target.value })} /><small className="cap-deriv">{num1(g.diasMes)} días/mes</small></td>)}
-                    <td colSpan={3} className="muted" style={{ fontSize: 12 }}>Días de trabajo al mes = ({m.cal.habiles} hábiles − vacaciones) ÷ 12</td>
-                  </tr>
-                  <tr className="cap-fila-config">
                     <td>Horas de trabajo al día</td>
                     {gente.map((g) => <td key={g.persona_id} className={g.incluir ? '' : 'cap-off'}><input type="number" min="1" max="12" step="0.5" aria-label={`Horas al día de ${g.nombre}`} value={g.horas_dia ?? 8} onChange={(e) => setPersona(g.persona_id, { horas_dia: e.target.value })} /></td>)}
                     <td colSpan={3} className="muted" style={{ fontSize: 12 }}>Jornada normal: 8 h</td>
@@ -472,7 +499,7 @@ function Capacidad({ d, recargar }) {
           </section>
         );
       })}
-      <p className="muted" style={{ fontSize: 12 }}>Debajo de cada nombre eliges cómo la mides: <b>días por pieza</b> (0,5 = medio día; se cuenta sobre su % de producción), <b>piezas por día</b> en un día normal, o <b>piezas por semana</b> (útil para quien trabaja unos días medio tiempo). El Hub lo convierte en piezas al mes con los días hábiles reales del año y sus vacaciones (una semana = 5 días hábiles). Los números en gris claro son estimados de arranque (salen de las horas que había en Tarifas); al escribir el real quedan en negro. Cada servicio de Tarifas equivale a una cantidad de estas piezas (por ejemplo, una animación de 3 minutos ≈ 3,5 animaciones de 1 minuto), y con eso se calculan sus horas reales.</p>
+      <p className="muted" style={{ fontSize: 12 }}>Debajo de cada nombre eliges cómo la mides: <b>días por pieza</b> (0,5 = medio día; se cuenta sobre su % de producción), <b>piezas por día</b> en un día normal, o <b>piezas por semana</b> (útil para quien trabaja unos días medio tiempo). El Hub lo convierte en piezas al mes con los días hábiles reales del año (una semana = 5 días hábiles). Los números en gris claro son estimados de arranque (salen de las horas que había en Tarifas); al escribir el real quedan en negro. Cada servicio de Tarifas equivale a una cantidad de estas piezas (por ejemplo, una animación de 3 minutos ≈ 3,5 animaciones de 1 minuto), y con eso se calculan sus horas reales.</p>
 
       {(sucio || msg) && (
         <div className="barra-guardar">
