@@ -158,7 +158,9 @@ export function CotizacionEditor() {
 
   useEffect(() => { if (!aviso) return undefined; const t = setTimeout(() => setAviso(''), 3500); return () => clearTimeout(t); }, [aviso]);
 
-  const editable = cot && cot.estado === 'borrador';
+  // Borradores y aceptadas se pueden editar (en las aceptadas el cambio no cambia el estado)
+  const editable = cot && (cot.estado === 'borrador' || cot.estado === 'aceptada');
+  const aceptada = cot && cot.estado === 'aceptada';
   const recargo = cot ? (cot.prioridad_urgente ? Number(cat?.ajustes.recargo_prioridad ?? 0) : 0) : 0;
   const ivaTasa = cot && !nueva ? Number(cot.iva) : Number(cat?.ajustes.iva ?? 0.19);
   const t = useMemo(() => totales(items, recargo, ivaTasa), [items, recargo, ivaTasa]);
@@ -368,6 +370,7 @@ export function CotizacionEditor() {
 
       {error && <div className="alert no-print" role="alert">{error}</div>}
       {!editable && !nueva && <div className="note nueva no-print">Esta cotización ya no es borrador, por eso no se edita. Si necesitas cambiarla, vuelve a borrador.</div>}
+      {aceptada && <div className="note fee no-print">Esta cotización está aceptada. Puedes corregirla y guardar: sigue aceptada. Si ya la facturaste, revisa que la factura en Siigo coincida.</div>}
 
       <section className="block no-print">
         <div className="grid3 cabecera-cot">
@@ -448,15 +451,15 @@ export function CotizacionEditor() {
         {cot.estado === 'rechazada' && <button type="button" className="btn btn-light" disabled={guardando} onClick={() => pasarA('borrador', 'Volvió a borrador.')}>Volver a borrador</button>}
         {!nueva && <button type="button" className="btn btn-light" style={{ color: '#b42318' }} disabled={guardando} onClick={eliminar}>Eliminar</button>}
         <span className="grow" />
-        {(editable || nueva) && <button type="button" className="btn btn-light" disabled={guardando || (!sucio && !nueva)} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>}
-        {(editable || nueva) && <button type="button" className="btn btn-dark" disabled={guardando} onClick={abrirEnvio}><span style={{ color: 'var(--lime)' }}>→</span> Aprobar y enviar al cliente</button>}
+        {(editable || nueva) && <button type="button" className={'btn ' + (aceptada ? 'btn-dark' : 'btn-light')} disabled={guardando || (!sucio && !nueva)} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>}
+        {(editable || nueva) && !aceptada && <button type="button" className="btn btn-dark" disabled={guardando} onClick={abrirEnvio}><span style={{ color: 'var(--lime)' }}>→</span> Aprobar y enviar al cliente</button>}
         {cot.estado === 'enviada' && <>
           <button type="button" className="btn btn-light" disabled={guardando} onClick={() => pasarA('rechazada', 'Marcada como rechazada.')}>El cliente la rechazó</button>
           <button type="button" className="btn btn-dark" disabled={guardando} onClick={() => pasarA('aceptada', 'Aceptada.')}><span style={{ color: 'var(--lime)' }}>✓</span> El cliente la aceptó</button>
         </>}
       </div>
       {nueva && <small className="muted no-print">El consecutivo se asigna al guardar.</small>}
-      {editable && !nueva && <button type="button" className="small-link no-print" style={{ alignSelf: 'flex-start', border: 0, background: 'none', padding: 0 }} onClick={() => pasarA('enviada', 'Marcada como enviada (sin correo desde el Hub).')}>Ya la envié por otro medio: marcar como enviada sin correo</button>}
+      {editable && !nueva && !aceptada && <button type="button" className="small-link no-print" style={{ alignSelf: 'flex-start', border: 0, background: 'none', padding: 0 }} onClick={() => pasarA('enviada', 'Marcada como enviada (sin correo desde el Hub).')}>Ya la envié por otro medio: marcar como enviada sin correo</button>}
 
       {envio && <EnvioModal envio={envio} setEnvio={setEnvio} sol={sol} onVer={verPdf} onEnviar={enviarAlCliente} />}
 
