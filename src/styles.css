@@ -612,3 +612,4 @@ button { cursor: pointer; }
 .comparar-editor { border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; }
 .comparar-editor input { min-height: 38px; }
 .comparar-editor td.num input { width: 150px; text-align: right; min-height: 36px; border: 1px solid #D9D9DE; border-radius: 9px; padding: 0 10px; }
+.valor-antes { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }

@@ -280,7 +280,7 @@ function TarifasCreditos({ d, recargar }) {
                   <tr key={s.id} className={valorDe(s, 'en_paquetes') ? '' : 'apagada'}>
                     <td>{s.nombre}</td>
                     <td><textarea rows={2} className="desc-input" aria-label={`Descripción de ${s.nombre}`} placeholder="Qué incluye, formatos, rondas de cambios…" value={valorDe(s, 'descripcion') ?? ''} onChange={(e) => editar(s.id, { descripcion: e.target.value })} /></td>
-                    <td className="num">{cop(s.valor)}</td>
+                    <td className="num">{cop(s.valor)}{Number(s.valor_2026) > 0 && Number(s.valor_2026) !== Number(s.valor) && <small className="valor-antes">2026: {cop(s.valor_2026)}</small>}</td>
                     <td className="num"><input type="number" min="0" step="0.5" aria-label={`Créditos de ${s.nombre}`} placeholder={String(auto)} value={cr ?? ''} onChange={(e) => editar(s.id, { creditos: e.target.value })} /></td>
                     <td className="equiv">
                       {(() => {
