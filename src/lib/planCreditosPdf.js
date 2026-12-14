@@ -50,7 +50,7 @@ export function generarPlanCreditosPdf({ pq, items, cliente, ajCot, logo, marca,
     precio: valorDe(it.creditos_unidad),
     cantidad: Number(it.cantidad) || 0,
     soloReferencia: !(Number(it.cantidad) > 0),
-    comparar: { antes: antesDe(it), etiqueta: etAntes },
+    _antes: { antes: antesDe(it), etiqueta: etAntes },
   }));
   if (porPresupuesto && restantes > 0.05) {
     filas.push({ concepto: 'Créditos libres para otros servicios del plan', notas: 'Se usan en lo que necesites, según los créditos de cada servicio.', precio: Math.round(valorCreditoReal), cantidad: Math.round(restantes * 10) / 10 });
@@ -62,15 +62,15 @@ export function generarPlanCreditosPdf({ pq, items, cliente, ajCot, logo, marca,
   // Bolsa de producción audiovisual: renglones aparte, fuera de los créditos
   const b = bolsaRodaje({ ...pq, valor_credito: vc }, tarifasRodaje);
   const cmpR = { etiqueta: 'Fuera del plan' };
-  if (b.medias > 0) filas.push({ concepto: 'Producción audiovisual · media jornada (4 h)', notas: `Bolsa de rodaje, aparte de los créditos · ${cop(b.t.media_plan / 4)} la hora. Pedidas como 4 horas sueltas costarían ${cop(4 * b.t.hora)}.`, precio: b.t.media_plan, cantidad: b.medias, comparar: { ...cmpR, antes: b.t.media_normal } });
-  if (b.completas > 0) filas.push({ concepto: 'Producción audiovisual · jornada completa (8 h)', notas: `Bolsa de rodaje, aparte de los créditos · ${cop(b.t.completa_plan / 8)} la hora. Pedidas como 8 horas sueltas costarían ${cop(8 * b.t.hora)}.`, precio: b.t.completa_plan, cantidad: b.completas, comparar: { ...cmpR, antes: b.t.completa_normal } });
+  if (b.medias > 0) filas.push({ concepto: 'Producción audiovisual · media jornada (4 h)', notas: `Bolsa de rodaje, aparte de los créditos · ${cop(b.t.media_plan / 4)} la hora. Pedidas como 4 horas sueltas costarían ${cop(4 * b.t.hora)}.`, precio: b.t.media_plan, cantidad: b.medias, _antes: { ...cmpR, antes: b.t.media_normal } });
+  if (b.completas > 0) filas.push({ concepto: 'Producción audiovisual · jornada completa (8 h)', notas: `Bolsa de rodaje, aparte de los créditos · ${cop(b.t.completa_plan / 8)} la hora. Pedidas como 8 horas sueltas costarían ${cop(8 * b.t.hora)}.`, precio: b.t.completa_plan, cantidad: b.completas, _antes: { ...cmpR, antes: b.t.completa_normal } });
   if (b.valor > 0 || b.sueltas > 0) filas.push({
     concepto: 'Producción audiovisual · hora de grabación', notas: b.sueltas > 0 ? 'Horas sueltas incluidas en la bolsa de rodaje, aparte de los créditos.' : 'Horas adicionales de rodaje durante el plan, aparte de los créditos.',
-    precio: b.t.hora_plan, cantidad: b.sueltas, soloReferencia: !(b.sueltas > 0), comparar: { ...cmpR, antes: b.t.hora },
+    precio: b.t.hora_plan, cantidad: b.sueltas, soloReferencia: !(b.sueltas > 0), _antes: { ...cmpR, antes: b.t.hora },
   });
 
   // Ahorro total: lo que costarían las mismas piezas y jornadas pedidas por separado
-  const antesTotal = filas.reduce((t, f) => t + (f.soloReferencia || !f.comparar ? f.precio * (Number(f.cantidad) || 0) : Math.max(Number(f.comparar.antes) || 0, f.precio) * (Number(f.cantidad) || 0)), 0);
+  const antesTotal = filas.reduce((t, f) => t + (f.soloReferencia || !f._antes ? f.precio * (Number(f.cantidad) || 0) : Math.max(Number(f._antes.antes) || 0, f.precio) * (Number(f.cantidad) || 0)), 0);
   const ahoraTotal = filas.reduce((t, f) => t + (f.soloReferencia ? 0 : f.precio * (Number(f.cantidad) || 0)), 0);
   const ahorroTotal = Math.max(0, antesTotal - ahoraTotal);
 

@@ -939,7 +939,7 @@ export function PaqueteEditor() {
         </div>
         {validos.length > 0 && (
           <section className="block comparar-editor">
-            <h3>Dónde está el ahorro <small>· en el PDF sale debajo de cada pieza: precio fuera del plan, precio en el plan y cuánto ahorra</small></h3>
+            <h3>Dónde está el ahorro <small>· en el PDF sale el ahorro total del plan frente a pedir todo por separado</small></h3>
             <label className="field" style={{ maxWidth: 360 }}>Comparar contra
               <input value={pq.ahorro_etiqueta || ''} placeholder="Tarifa suelta" onChange={(e) => cambiarPq('ahorro_etiqueta', e.target.value)} />
             </label>
