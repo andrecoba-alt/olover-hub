@@ -1,24 +1,25 @@
 // Bolsa de producción audiovisual: aparte de los créditos del fee. Se vende en medias jornadas (4 h) y jornadas (8 h).
-export const TARIFAS_RODAJE = { hora: 550000, media_normal: 1800000, media_plan: 1600000, completa_normal: 3400000, completa_plan: 3000000 };
+export const TARIFAS_RODAJE = { hora: 550000, hora_plan: 480000, media_normal: 1800000, media_plan: 1600000, completa_normal: 3400000, completa_plan: 3000000 };
 export const tarifasRodaje = (t) => ({ ...TARIFAS_RODAJE, ...(t || {}) });
 
 export function bolsaRodaje(pq, tarifas) {
   const t = tarifasRodaje(tarifas);
   const medias = Number(pq?.rodaje_medias) || 0;
   const completas = Number(pq?.rodaje_completas) || 0;
-  const horas = medias * 4 + completas * 8;
-  const valor = medias * t.media_plan + completas * t.completa_plan;
-  const valorNormal = medias * t.media_normal + completas * t.completa_normal;
+  const sueltas = Number(pq?.rodaje_horas) || 0; // horas sueltas dentro de la bolsa, a precio de plan
+  const horas = medias * 4 + completas * 8 + sueltas;
+  const valor = medias * t.media_plan + completas * t.completa_plan + sueltas * t.hora_plan;
+  const valorNormal = medias * t.media_normal + completas * t.completa_normal + sueltas * t.hora;
   const valorHoras = horas * t.hora; // lo que costarían esas horas pedidas sueltas
   const meses = Number(pq?.meses) || 12;
   const vc = Number(pq?.valor_credito) || 100000;
   return {
-    t, medias, completas, horas, valor, valorNormal, valorHoras, meses, vc,
+    t, medias, completas, sueltas, horas, valor, valorNormal, valorHoras, meses, vc,
     cuota: valor / meses,
     ahorroNormal: valorNormal - valor,
     ahorroHoras: valorHoras - valor,
     // en créditos de rodaje (con el valor del crédito del plan)
-    cr: { hora: t.hora / vc, media: t.media_plan / vc, completa: t.completa_plan / vc, total: valor / vc },
+    cr: { hora: t.hora_plan / vc, horaFuera: t.hora / vc, media: t.media_plan / vc, completa: t.completa_plan / vc, total: valor / vc },
   };
 }
 

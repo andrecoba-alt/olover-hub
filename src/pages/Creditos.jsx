@@ -283,7 +283,7 @@ function TarifasCreditos({ d, recargar }) {
       <section className="block">
         <h3>Producción audiovisual (bolsa de rodaje) <small>· lo que cuesta antes y en la bolsa del fee</small></h3>
         <div className="grid3">
-          {[['hora', 'Hora suelta'], ['media_normal', 'Media jornada · tarifa normal'], ['media_plan', 'Media jornada · en bolsa'], ['completa_normal', 'Jornada completa · tarifa normal'], ['completa_plan', 'Jornada completa · en bolsa']].map(([k, l]) => (
+          {[['hora', 'Hora suelta · fuera del plan'], ['hora_plan', 'Hora suelta · en bolsa'], ['media_normal', 'Media jornada · tarifa normal'], ['media_plan', 'Media jornada · en bolsa'], ['completa_normal', 'Jornada completa · tarifa normal'], ['completa_plan', 'Jornada completa · en bolsa']].map(([k, l]) => (
             <label key={k} className="field">{l}<DineroInput value={tarifasRodaje(aj.rodaje)[k]} onChange={(v) => setAj({ ...aj, rodaje: { ...tarifasRodaje(aj.rodaje), [k]: v } })} /></label>
           ))}
         </div>
@@ -698,7 +698,7 @@ export function PaqueteEditor() {
         nombre: pq.nombre.trim(), cliente_id: pq.cliente_id || null, estado, creditos, presupuesto: porPresupuesto ? presupuesto : null, valor_credito: vc,
         descuento: Number(pq.descuento) || 0, precio, meses: Number(pq.meses) || 12, inicio: pq.inicio || null, notas: pq.notas || '',
         ahorro_etiqueta: (pq.ahorro_etiqueta || '').trim(),
-        rodaje_medias: Number(pq.rodaje_medias) || 0, rodaje_completas: Number(pq.rodaje_completas) || 0, rodaje_tope_meses: Number(pq.rodaje_tope_meses ?? 3) || 0,
+        rodaje_medias: Number(pq.rodaje_medias) || 0, rodaje_completas: Number(pq.rodaje_completas) || 0, rodaje_horas: Number(pq.rodaje_horas) || 0, rodaje_tope_meses: Number(pq.rodaje_tope_meses ?? 3) || 0,
         ejemplo: lineasEjemplo(pq.ejemplo).map(({ cantidad, texto, concepto, unidades, creditos: c }) => ({ cantidad, texto, concepto, unidades, creditos: c })),
       };
       let pid = id;
@@ -939,7 +939,7 @@ export function PaqueteEditor() {
         </div>
         {validos.length > 0 && (
           <section className="block comparar-editor">
-            <h3>Dónde está el ahorro <small>· sale en el PDF: compara cada pieza con lo que costaba antes</small></h3>
+            <h3>Dónde está el ahorro <small>· en el PDF sale debajo de cada pieza: precio fuera del plan, precio en el plan y cuánto ahorra</small></h3>
             <label className="field" style={{ maxWidth: 360 }}>Comparar contra
               <input value={pq.ahorro_etiqueta || ''} placeholder="Tarifa suelta" onChange={(e) => cambiarPq('ahorro_etiqueta', e.target.value)} />
             </label>
@@ -976,6 +976,7 @@ export function PaqueteEditor() {
               <div className="row-inline wrap" style={{ gap: 10 }}>
                 <label className="field" style={{ width: 170 }}>Medias jornadas (4 h)<input type="number" min="0" step="1" value={pq.rodaje_medias ?? 0} onChange={(e) => cambiarPq('rodaje_medias', e.target.value)} /></label>
                 <label className="field" style={{ width: 170 }}>Jornadas completas (8 h)<input type="number" min="0" step="1" value={pq.rodaje_completas ?? 0} onChange={(e) => cambiarPq('rodaje_completas', e.target.value)} /></label>
+                <label className="field" style={{ width: 170 }}>Horas sueltas<input type="number" min="0" step="1" value={pq.rodaje_horas ?? 0} onChange={(e) => cambiarPq('rodaje_horas', e.target.value)} /></label>
                 <label className="field" style={{ width: 200 }}>Saldo acumulable hasta (meses)<input type="number" min="0" max="12" step="1" value={pq.rodaje_tope_meses ?? 3} onChange={(e) => cambiarPq('rodaje_tope_meses', e.target.value)} /></label>
               </div>
               {b.valor > 0 ? (
@@ -986,7 +987,7 @@ export function PaqueteEditor() {
                 </div>
               ) : <p className="muted" style={{ margin: 0 }}>Sin bolsa de rodaje. Si el cliente graba, recomiéndale medias jornadas: rinden más que las horas sueltas.</p>}
               <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-                Precios por jornada en bolsa: media {cop(b.t.media_plan)} ({cop(b.t.media_plan / 4)}/h) · completa {cop(b.t.completa_plan)} ({cop(b.t.completa_plan / 8)}/h) · hora suelta {cop(b.t.hora)}. En créditos: media jornada {num1(b.cr.media)}, completa {num1(b.cr.completa)}, hora suelta {num1(b.cr.hora)}. Se cambian en Tarifas en créditos.
+                Precios en bolsa: media jornada {cop(b.t.media_plan)} ({cop(b.t.media_plan / 4)}/h) · completa {cop(b.t.completa_plan)} ({cop(b.t.completa_plan / 8)}/h) · hora suelta {cop(b.t.hora_plan)} (fuera del plan {cop(b.t.hora)}). En créditos: media jornada {num1(b.cr.media)}, completa {num1(b.cr.completa)}, hora suelta {num1(b.cr.hora)}. Se cambian en Tarifas en créditos.
               </p>
             </section>
           );

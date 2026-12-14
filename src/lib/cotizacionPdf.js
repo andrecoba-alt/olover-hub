@@ -41,7 +41,7 @@ export const nombreArchivoPdf = (cot) =>
  * items: [{ concepto, precio, cantidad, notas, link }]
  * ajustes: datos de OLOVER (empresa_*, condiciones, validez_dias)
  */
-export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo, marca, etiquetaDoc = 'Cotización', creditos = null, olocoin = null, ejemplo = null, paginaExtra = null }) {
+export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo, marca, etiquetaDoc = 'Cotización', creditos = null, olocoin = null, ejemplo = null, paginaExtra = null, ahorro = null }) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   doc.setProperties({ title: `${etiquetaDoc} ${cot.consecutivo}`, author: ajustes.empresa_nombre || 'OLOVER Studio' });
 
@@ -98,6 +98,43 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
 
   let y = y0 + Math.max(hPara, hProy, hDe) + 9;
 
+  // Tira "antes → en el plan · ahorras" debajo de un ítem
+  const tiraAhorro = (yS, cmp, ahora) => {
+    const antes = Number(cmp.antes);
+    const x0 = M + 1.5;
+    const x1 = DER - 1.5;
+    const alto = 7.4;
+    rell([244, 249, 225]); doc.roundedRect(x0, yS, x1 - x0, alto, 1.8, 1.8, 'F');
+    const yb = yS + 4.9;
+    let x = x0 + 3;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(6.3); fijar(GRIS); doc.setCharSpace(0.3);
+    const et1 = String(cmp.etiqueta || 'Fuera del plan').toUpperCase();
+    texto(et1, x, yb); x += doc.getTextWidth(et1) + 0.3 * et1.length + 2.2;
+    doc.setCharSpace(0);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); fijar([140, 140, 148]);
+    const tAntes = cop(antes); texto(tAntes, x, yb);
+    const wA = doc.getTextWidth(tAntes);
+    trazo([140, 140, 148]); doc.setLineWidth(0.3); doc.line(x - 0.3, yb - 1.1, x + wA + 0.3, yb - 1.1);
+    x += wA + 3;
+    // flecha
+    trazo(NAVY); doc.setLineWidth(0.45); doc.line(x, yb - 1.1, x + 5, yb - 1.1);
+    rell(NAVY); doc.triangle(x + 5.8, yb - 1.1, x + 4.4, yb - 2.1, x + 4.4, yb - 0.1, 'F');
+    x += 8.5;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(6.3); fijar(NAVY); doc.setCharSpace(0.3);
+    texto('EN EL PLAN', x, yb); x += doc.getTextWidth('EN EL PLAN') + 0.3 * 10 + 2.2;
+    doc.setCharSpace(0);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); fijar(NAVY);
+    texto(cop(ahora), x, yb);
+    // píldora de ahorro
+    const pc = Math.round((1 - ahora / antes) * 100);
+    const tP = `AHORRAS ${pc} % · ${cop(antes - ahora)}${cmp.porUnidad === false ? '' : ' c/u'}`;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2); doc.setCharSpace(0.2);
+    const wP = doc.getTextWidth(tP) + 0.2 * tP.length + 6;
+    rell(LIME); doc.roundedRect(x1 - 1.6 - wP, yS + 1.4, wP, alto - 2.8, 2.3, 2.3, 'F');
+    fijar(NAVY); texto(tP, x1 - 1.6 - wP + 3, yb - 0.1);
+    doc.setCharSpace(0);
+  };
+
   // ---------- Tabla de ítems ----------
   const X = { desc: M + 3, cant: 124, unit: 154, total: DER - 3 };
   const cabeceraTabla = () => {
@@ -119,7 +156,9 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
     const lNotas = it.notas ? doc.splitTextToSize(it.notas.trim(), 92) : [];
     const lLink = it.link ? doc.splitTextToSize(it.link.trim(), 92) : [];
-    const alto = 4 + lConcepto.length * 4.4 + lNotas.length * 3.6 + lLink.length * 3.6 + 3.5;
+    const unitCmp = Number(it.precio) || 0;
+    const cmp = it.comparar && Number(it.comparar.antes) > unitCmp && unitCmp > 0 ? it.comparar : null;
+    const alto = 4 + lConcepto.length * 4.4 + lNotas.length * 3.6 + lLink.length * 3.6 + 3.5 + (cmp ? 8.2 : 0);
 
     if (y + alto > PIE - 8) { doc.addPage(); y = 20; cabeceraTabla(); }
 
@@ -133,6 +172,7 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
       fijar(AZUL);
       lLink.forEach((l, i) => doc.textWithLink(l, X.desc, yy + i * 3.6, { url: it.link.trim() }));
     }
+    if (cmp) tiraAhorro(yy + (lLink.length ? lLink.length * 3.6 : 0) - 1.6, cmp, unitCmp);
 
     const unit = Number(it.precio) || 0;
     const cant = Number(it.cantidad) || 0;
@@ -145,6 +185,28 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
     y += alto;
     trazo(LINEA); doc.setLineWidth(0.2); doc.line(M, y, DER, y);
   });
+
+  // ---------- Ahorro total del plan ----------
+  if (ahorro && Number(ahorro.total) > 0) {
+    const altoB = 16;
+    if (y + 6 + altoB > PIE - 8) { doc.addPage(); y = 20; }
+    y += 6;
+    rell(NAVY); doc.roundedRect(M, y, DER - M, altoB, 2.6, 2.6, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2); fijar(LIME); doc.setCharSpace(0.4);
+    texto('CON ESTE PLAN AHORRAS', M + 6, y + 6); doc.setCharSpace(0);
+    doc.setFontSize(17); fijar([255, 255, 255]);
+    const tT = cop(ahorro.total); texto(tT, M + 6, y + 12.6);
+    if (ahorro.pct > 0) {
+      const xP = M + 8 + doc.getTextWidth(tT);
+      doc.setFontSize(9); fijar(LIME); texto(`${Math.round(ahorro.pct * 100)} % menos`, xP, y + 12.4);
+    }
+    if (ahorro.texto) {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.2); fijar([255, 255, 255]);
+      const lT = doc.splitTextToSize(ahorro.texto, 78);
+      texto(lT, DER - 6, y + altoB / 2 + 1.3 - (lT.length - 1) * 1.8, { align: 'right' });
+    }
+    y += altoB;
+  }
 
   // ---------- Totales ----------
   const recargo = cot.prioridad_urgente ? Number(cot.recargo) || 0 : 0;

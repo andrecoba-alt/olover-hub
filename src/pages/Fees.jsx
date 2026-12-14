@@ -343,7 +343,7 @@ export function FeePublico() {
   if (!d) return <div className="pub"><div className="empty">Este enlace no está disponible. Pídele uno nuevo a OLOVER Studio.</div></div>;
   const todos = (d.consumos || []).map((c) => ({ ...c, paquete_id: 'x' }));
   const r = resumenFee({ id: 'x', creditos: d.creditos, precio: 0 }, todos);
-  const rod = saldoRodaje({ id: 'x', inicio: d.inicio, meses: d.meses, valor_credito: d.valor_credito, rodaje_medias: d.rodaje_medias, rodaje_completas: d.rodaje_completas, rodaje_tope_meses: d.rodaje_tope_meses }, todos, d.rodaje_tarifas, hoyBogota());
+  const rod = saldoRodaje({ id: 'x', inicio: d.inicio, meses: d.meses, valor_credito: d.valor_credito, rodaje_medias: d.rodaje_medias, rodaje_completas: d.rodaje_completas, rodaje_horas: d.rodaje_horas, rodaje_tope_meses: d.rodaje_tope_meses }, todos, d.rodaje_tarifas, hoyBogota());
   const piezasPub = (d.consumos || []).filter((c) => c.bolsa !== 'rodaje');
   const rodajesPub = (d.consumos || []).filter((c) => c.bolsa === 'rodaje');
   const fin = finVigencia(d.inicio, d.meses);

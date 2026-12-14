@@ -40,12 +40,17 @@ export function generarPlanCreditosPdf({ pq, items, cliente, ajCot, logo, marca,
   const restantes = creditos - creditosPiezas;
   const porPresupuesto = Number(pq.presupuesto) > 0;
 
+  // Precio de cada pieza fuera del plan: el "antes" escrito a mano o el valor del servicio en Tarifas
+  const svDe = Object.fromEntries((servicios || []).map((x) => [x.id, x]));
+  const etAntes = (pq.ahorro_etiqueta || '').trim() || 'Fuera del plan';
+  const antesDe = (it) => (Number(it.precio_antes) > 0 ? Number(it.precio_antes) : Number(svDe[it.servicio_id]?.valor) || 0);
   const filas = validos.map((it) => ({
     concepto: it.concepto,
     notas: [`${crTxt(it.creditos_unidad)} c/u`, it.descripcion].filter(Boolean).join(' · '),
     precio: valorDe(it.creditos_unidad),
     cantidad: Number(it.cantidad) || 0,
     soloReferencia: !(Number(it.cantidad) > 0),
+    comparar: { antes: antesDe(it), etiqueta: etAntes },
   }));
   if (porPresupuesto && restantes > 0.05) {
     filas.push({ concepto: 'Créditos libres para otros servicios del plan', notas: 'Se usan en lo que necesites, según los créditos de cada servicio.', precio: Math.round(valorCreditoReal), cantidad: Math.round(restantes * 10) / 10 });
@@ -56,14 +61,24 @@ export function generarPlanCreditosPdf({ pq, items, cliente, ajCot, logo, marca,
 
   // Bolsa de producción audiovisual: renglones aparte, fuera de los créditos
   const b = bolsaRodaje({ ...pq, valor_credito: vc }, tarifasRodaje);
-  if (b.medias > 0) filas.push({ concepto: 'Producción audiovisual · media jornada (4 h)', notas: `Bolsa de rodaje, aparte de los créditos · ${cop(b.t.media_plan / 4)} la hora (hora suelta ${cop(b.t.hora)})`, precio: b.t.media_plan, cantidad: b.medias });
-  if (b.completas > 0) filas.push({ concepto: 'Producción audiovisual · jornada completa (8 h)', notas: `Bolsa de rodaje, aparte de los créditos · ${cop(b.t.completa_plan / 8)} la hora (hora suelta ${cop(b.t.hora)})`, precio: b.t.completa_plan, cantidad: b.completas });
+  const cmpR = { etiqueta: 'Fuera del plan' };
+  if (b.medias > 0) filas.push({ concepto: 'Producción audiovisual · media jornada (4 h)', notas: `Bolsa de rodaje, aparte de los créditos · ${cop(b.t.media_plan / 4)} la hora. Pedidas como 4 horas sueltas costarían ${cop(4 * b.t.hora)}.`, precio: b.t.media_plan, cantidad: b.medias, comparar: { ...cmpR, antes: b.t.media_normal } });
+  if (b.completas > 0) filas.push({ concepto: 'Producción audiovisual · jornada completa (8 h)', notas: `Bolsa de rodaje, aparte de los créditos · ${cop(b.t.completa_plan / 8)} la hora. Pedidas como 8 horas sueltas costarían ${cop(8 * b.t.hora)}.`, precio: b.t.completa_plan, cantidad: b.completas, comparar: { ...cmpR, antes: b.t.completa_normal } });
+  if (b.valor > 0 || b.sueltas > 0) filas.push({
+    concepto: 'Producción audiovisual · hora de grabación', notas: b.sueltas > 0 ? 'Horas sueltas incluidas en la bolsa de rodaje, aparte de los créditos.' : 'Horas adicionales de rodaje durante el plan, aparte de los créditos.',
+    precio: b.t.hora_plan, cantidad: b.sueltas, soloReferencia: !(b.sueltas > 0), comparar: { ...cmpR, antes: b.t.hora },
+  });
+
+  // Ahorro total: lo que costarían las mismas piezas y jornadas pedidas por separado
+  const antesTotal = filas.reduce((t, f) => t + (f.soloReferencia || !f.comparar ? f.precio * (Number(f.cantidad) || 0) : Math.max(Number(f.comparar.antes) || 0, f.precio) * (Number(f.cantidad) || 0)), 0);
+  const ahoraTotal = filas.reduce((t, f) => t + (f.soloReferencia ? 0 : f.precio * (Number(f.cantidad) || 0)), 0);
+  const ahorroTotal = Math.max(0, antesTotal - ahoraTotal);
 
   const meses = Number(pq.meses) || 12;
   const fin = finVigencia(pq.inicio, meses);
   const notas = [
     `Plan de ${crTxt(creditos)} con vigencia de ${meses} ${meses === 1 ? 'mes' : 'meses'}${pq.inicio ? ` (del ${fechaLarga(pq.inicio)} al ${fechaLarga(fin)})` : ''}. Los créditos se descuentan según el servicio que pidas; las cantidades son una guía.`,
-    b.valor > 0 ? `Bolsa de rodaje: ${b.horas} horas (${[b.medias ? `${b.medias} media${b.medias > 1 ? 's' : ''} jornada${b.medias > 1 ? 's' : ''}` : '', b.completas ? `${b.completas} jornada${b.completas > 1 ? 's' : ''} completa${b.completas > 1 ? 's' : ''}` : ''].filter(Boolean).join(' y ')}), facturada en ${meses} cuotas mensuales. Lo no grabado pasa al mes siguiente${Number(pq.rodaje_tope_meses) > 0 ? ` (hasta el equivalente a ${pq.rodaje_tope_meses} meses)` : ''} y vence al terminar el plan. Las horas adicionales se cotizan aparte y no se descuentan de los créditos.` : '',
+    b.valor > 0 ? `Bolsa de rodaje: ${b.horas} horas (${[b.medias ? `${b.medias} media${b.medias > 1 ? 's' : ''} jornada${b.medias > 1 ? 's' : ''}` : '', b.completas ? `${b.completas} jornada${b.completas > 1 ? 's' : ''} completa${b.completas > 1 ? 's' : ''}` : '', b.sueltas ? `${num1(b.sueltas)} hora${b.sueltas === 1 ? '' : 's'} suelta${b.sueltas === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' y $1')}), facturada en ${meses} cuotas mensuales. Lo no grabado pasa al mes siguiente${Number(pq.rodaje_tope_meses) > 0 ? ` (hasta el equivalente a ${pq.rodaje_tope_meses} meses)` : ''} y vence al terminar el plan. Las horas adicionales de rodaje durante el plan cuestan ${cop(b.t.hora_plan)} (fuera del plan ${cop(b.t.hora)}) y no se descuentan de los créditos.` : '',
     pq.notas,
   ].filter(Boolean).join('\n');
 
@@ -79,7 +94,7 @@ export function generarPlanCreditosPdf({ pq, items, cliente, ajCot, logo, marca,
     cot, items: filas, clienteNombre: cliente, ajustes, logo, marca, etiquetaDoc: 'Propuesta', olocoin,
     creditos: { total: creditos, detalle: meses > 1 ? `${num1(creditos / meses)} créditos al mes durante ${meses} meses` : '' },
     ejemplo,
-    paginaExtra: (doc, h) => paginaAhorro(doc, h, { validos, servicios, valorCreditoReal, b, meses, etiqueta: (pq.ahorro_etiqueta || '').trim() }),
+    ahorro: ahorroTotal > 0 ? { total: ahorroTotal, pct: antesTotal > 0 ? ahorroTotal / antesTotal : 0, texto: `frente a pedir las mismas piezas${b.valor > 0 ? ' y rodajes' : ''} por separado. Planear y agrupar las solicitudes es lo que hace rendir el presupuesto.` } : null,
   });
   const nombre = `Plan de créditos ${cliente} ${pq.nombre}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 80) + '.pdf';
   return { doc, nombre };
@@ -98,8 +113,8 @@ export async function unirPdfs(docs, titulo = 'Propuesta') {
   return new Blob([await final.save()], { type: 'application/pdf' });
 }
 
-// ---------- "Dónde está el ahorro": eficiencias del plan frente a cotizar suelto ----------
-function paginaAhorro(doc, h, { validos, servicios, valorCreditoReal, b, meses, etiqueta: etAntes }) {
+// ---------- "Dónde está el ahorro" (página aparte, ya no se usa: el ahorro va debajo de cada ítem): eficiencias del plan frente a cotizar suelto ----------
+export function paginaAhorro(doc, h, { validos, servicios, valorCreditoReal, b, meses, etiqueta: etAntes }) {
   const svDe = Object.fromEntries((servicios || []).map((x) => [x.id, x]));
   const piezas = validos.map((it) => {
     const sv = svDe[it.servicio_id];

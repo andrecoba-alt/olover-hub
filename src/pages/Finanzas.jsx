@@ -30,7 +30,7 @@ async function cargar() {
     supabase.from('siigo_facturas').select('id, nombre, fecha, total, subtotal, saldo, cliente_nombre').order('fecha', { ascending: false }).limit(3000),
     supabase.from('cuenta_saldos').select('*').order('fecha', { ascending: false }).order('created_at', { ascending: false }).limit(12),
     supabase.from('cuenta_bolsillos').select('*').order('orden').order('created_at'),
-    supabase.from('paquetes').select('id, nombre, creditos, precio, prepagado, estado, inicio, meses, valor_credito, rodaje_medias, rodaje_completas, rodaje_tope_meses, clientes(nombre)').eq('estado', 'activo'),
+    supabase.from('paquetes').select('id, nombre, creditos, precio, prepagado, estado, inicio, meses, valor_credito, rodaje_medias, rodaje_completas, rodaje_horas, rodaje_tope_meses, clientes(nombre)').eq('estado', 'activo'),
     supabase.from('fee_consumos').select('paquete_id, creditos, estado, bolsa').limit(10000),
     supabase.from('metas_anuales').select('anio, costos'),
   ]);
