@@ -33,7 +33,7 @@ const pct = (n) => `${Math.round((Number(n) || 0) * 100)} %`;
 // Créditos de un servicio: el que pusiste a mano o, si está vacío, su valor ÷ valor del crédito.
 export const creditosDe = (s, valorCredito) => {
   if (s.creditos !== null && s.creditos !== undefined && s.creditos !== '') return Number(s.creditos);
-  return Number(s.valor) > 0 ? Math.max(1, Math.round(Number(s.valor) / Number(valorCredito || 1))) : 0;
+  return Number(s.valor) > 0 ? Math.max(0.1, Math.round((Number(s.valor) / Number(valorCredito || 1)) * 10) / 10) : 0;
 };
 
 // ---- Datos compartidos ------------------------------------------------------------------
@@ -324,7 +324,7 @@ function TarifasCreditos({ d, recargar }) {
                 if (!deCat.length) return [];
                 return [<tr key={'cat-' + cat} className="fila-categoria"><td colSpan={9}>{catLabel} <small>· {deCat.length}</small></td></tr>, ...deCat.map((s) => {
                 const valorAct = Number(valorDe(s, "valor")) || 0;
-                const auto = valorAct > 0 ? Math.max(1, Math.round(valorAct / vc)) : 0;
+                const auto = valorAct > 0 ? Math.max(0.1, Math.round((valorAct / vc) * 10) / 10) : 0;
                 const cr = valorDe(s, 'creditos');
                 return (
                   <tr key={s.id} className={valorDe(s, 'en_paquetes') ? '' : 'apagada'}>
@@ -339,7 +339,7 @@ function TarifasCreditos({ d, recargar }) {
                       <DineroInput ariaLabel={`Valor de ${s.nombre}`} value={valorDe(s, 'valor') ?? ''} onChange={(v) => editar(s.id, { valor: v })} />
                       {Number(s.valor_2026) > 0 && <small className="valor-antes">2026: {cop(s.valor_2026)}</small>}
                     </td>
-                    <td className="num"><input type="number" min="0" step="0.5" aria-label={`Créditos de ${s.nombre}`} placeholder={String(auto)} value={cr ?? ''} onChange={(e) => editar(s.id, { creditos: e.target.value })} /></td>
+                    <td className="num"><input type="number" min="0" step="0.1" aria-label={`Créditos de ${s.nombre}`} placeholder={num1(auto)} value={cr ?? ''} onChange={(e) => editar(s.id, { creditos: e.target.value })} /></td>
                     <td className="equiv">
                       {(() => {
                         const area = valorDe(s, 'area');
@@ -876,7 +876,7 @@ export function PaqueteEditor() {
                         <b>{it.concepto}</b>
                         <textarea rows={2} className="desc-input" aria-label={`Descripción de ${it.concepto}`} placeholder="Descripción para el cliente (opcional)" value={it.descripcion || ''} onChange={(e) => cambiarItem(it.k, { descripcion: e.target.value })} />
                       </td>
-                      <td className="num"><input type="number" min="0" step="0.5" aria-label={`Créditos de ${it.concepto}`} value={it.creditos_unidad} onChange={(e) => cambiarItem(it.k, { creditos_unidad: e.target.value })} /></td>
+                      <td className="num"><input type="number" min="0" step="0.1" aria-label={`Créditos de ${it.concepto}`} value={it.creditos_unidad} onChange={(e) => cambiarItem(it.k, { creditos_unidad: e.target.value })} /></td>
                       <td className="num">{cop(valorDe(cr))}</td>
                       {porPresupuesto && <td className="num">{cr > 0 ? `${miles(Math.floor(creditos / cr))}` : '—'}</td>}
                       <td className="num">{it.area === 'externo' ? <span className="muted">externo</span> : <input type="number" min="0" step="0.5" aria-label={`Horas del equipo de ${it.concepto}`} value={it.horas_unidad} onChange={(e) => cambiarItem(it.k, { horas_unidad: e.target.value })} />}</td>
@@ -1175,10 +1175,10 @@ function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar, alCrear
                       <label className="check menu-nombre"><input type="checkbox" checked={on} onChange={(e) => marcar(sv, e.target.checked)} /> <span>{sv.nombre}{sv.descripcion && <small>{sv.descripcion}</small>}</span></label>
                       {on ? (
                         <span className="menu-cr">
-                          <input type="number" min="0" step="0.5" aria-label={`Créditos de ${sv.nombre}`} value={sel[sv.id]} onChange={(e) => setSel((m) => ({ ...m, [sv.id]: e.target.value }))} />
+                          <input type="number" min="0" step="0.1" aria-label={`Créditos de ${sv.nombre}`} value={sel[sv.id]} onChange={(e) => setSel((m) => ({ ...m, [sv.id]: e.target.value }))} />
                           <small>créditos · {cop(valorDe(Number(sel[sv.id]) || 0))}</small>
                         </span>
-                      ) : <small className="muted">{creditosDe(sv, vc)} cr en Tarifas</small>}
+                      ) : <small className="muted">{num1(creditosDe(sv, vc))} cr en Tarifas</small>}
                     </div>
                   );
                 })}
@@ -1193,7 +1193,7 @@ function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar, alCrear
             <h3 className="ini-sub">Servicio nuevo</h3>
             <div className="menu-nuevo-campos">
               <label className="field">Nombre<input autoFocus value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} placeholder="Ej.: Video vertical 15 seg" /></label>
-              <label className="field">Créditos<input type="number" min="0" step="0.5" value={nuevo.creditos} onChange={(e) => setNuevo({ ...nuevo, creditos: e.target.value })} /></label>
+              <label className="field">Créditos<input type="number" min="0" step="0.1" value={nuevo.creditos} onChange={(e) => setNuevo({ ...nuevo, creditos: e.target.value })} /></label>
               <label className="field">Área
                 <select value={nuevo.area} onChange={(e) => setNuevo({ ...nuevo, area: e.target.value })}>
                   {Object.entries(AREAS).map(([k, a]) => <option key={k} value={k}>{k === 'externo' ? 'Externo' : a.label}</option>)}
