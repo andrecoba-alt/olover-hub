@@ -14,6 +14,11 @@ export const AREAS = {
   audiovisual: { label: 'Audiovisual', agenda: 'proveedores' },
   externo: { label: 'Externo (no usa horas del equipo)', agenda: null },
 };
+export const CATEGORIAS = [
+  ['diseno', 'Diseño gráfico'], ['animacion', 'Animación'], ['edicion', 'Edición de video'], ['audiovisual', 'Producción audiovisual'],
+  ['locucion', 'Locución'], ['copy', 'Copy y guiones'], ['otros', 'Otros (viáticos y herramientas)'],
+];
+const categoriaDe = (sv) => sv.categoria || ({ diseno: 'diseno', animacion: 'animacion', audiovisual: 'audiovisual' }[sv.area] || 'otros');
 // Capacidad de planta: diseño y animación. El rodaje es con audiovisuales externos y va en la bolsa de rodaje.
 const AREAS_EQUIPO = ['diseno', 'animacion'];
 const ESTADOS = [['borrador', 'Borrador'], ['activo', 'Activo'], ['terminado', 'Terminado']];
@@ -219,6 +224,7 @@ function TarifasCreditos({ d, recargar }) {
       for (const [id, p] of Object.entries(cambios)) {
         const parche = {};
         if ('valor' in p) parche.valor = Math.max(0, Math.round(Number(p.valor) || 0));
+        if ('categoria' in p) parche.categoria = p.categoria || null;
         if ('creditos' in p) parche.creditos = p.creditos === '' || p.creditos === null ? null : Number(p.creditos);
         if ('horas' in p) parche.horas = Number(p.horas) || 0;
         if ('area' in p) parche.area = p.area;
@@ -274,13 +280,21 @@ function TarifasCreditos({ d, recargar }) {
           <table className="tabla items tabla-creditos">
             <thead><tr><th>Servicio</th><th>Descripción para el cliente</th><th className="num">Valor</th><th className="num">Créditos</th><th>Equivale a</th><th className="num">Horas equipo</th><th>Área</th><th>En paquetes</th></tr></thead>
             <tbody>
-              {visibles.map((s) => {
+              {CATEGORIAS.flatMap(([cat, catLabel]) => {
+                const deCat = visibles.filter((x) => categoriaDe({ ...x, categoria: valorDe(x, 'categoria') }) === cat);
+                if (!deCat.length) return [];
+                return [<tr key={'cat-' + cat} className="fila-categoria"><td colSpan={8}>{catLabel} <small>· {deCat.length}</small></td></tr>, ...deCat.map((s) => {
                 const valorAct = Number(valorDe(s, "valor")) || 0;
                 const auto = valorAct > 0 ? Math.max(1, Math.round(valorAct / vc)) : 0;
                 const cr = valorDe(s, 'creditos');
                 return (
                   <tr key={s.id} className={valorDe(s, 'en_paquetes') ? '' : 'apagada'}>
-                    <td>{s.nombre}</td>
+                    <td>
+                      {s.nombre}
+                      <select className="cat-select" aria-label={`Categoría de ${s.nombre}`} value={categoriaDe({ ...s, categoria: valorDe(s, 'categoria') })} onChange={(e) => editar(s.id, { categoria: e.target.value })}>
+                        {CATEGORIAS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                      </select>
+                    </td>
                     <td><textarea rows={2} className="desc-input" aria-label={`Descripción de ${s.nombre}`} placeholder="Qué incluye, formatos, rondas de cambios…" value={valorDe(s, 'descripcion') ?? ''} onChange={(e) => editar(s.id, { descripcion: e.target.value })} /></td>
                     <td className="num td-valor">
                       <DineroInput ariaLabel={`Valor de ${s.nombre}`} value={valorDe(s, 'valor') ?? ''} onChange={(v) => editar(s.id, { valor: v })} />
@@ -314,6 +328,7 @@ function TarifasCreditos({ d, recargar }) {
                     <td><input type="checkbox" aria-label={`Usar ${s.nombre} en paquetes`} checked={!!valorDe(s, 'en_paquetes')} onChange={(e) => editar(s.id, { en_paquetes: e.target.checked })} /></td>
                   </tr>
                 );
+              })];
               })}
             </tbody>
           </table>
@@ -1107,12 +1122,12 @@ function MenuServicios({ servicios, vc, valorDe, items, aplicar, cerrar, alCrear
         <p className="muted">Marca los servicios que le interesan al cliente y escribe cuántos créditos consume cada uno para él.</p>
         <input className="menu-buscar" aria-label="Buscar servicio" placeholder="Buscar servicio…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
         <div className="menu-lista">
-          {Object.keys(AREAS).map((area) => {
-            const deArea = visibles.filter((sv) => (sv.area || 'diseno') === area);
+          {CATEGORIAS.map(([area, catLabel]) => {
+            const deArea = visibles.filter((sv) => categoriaDe(sv) === area);
             if (!deArea.length) return null;
             return (
               <div key={area}>
-                <h3 className="ini-sub">{AREAS[area].label}</h3>
+                <h3 className="ini-sub">{catLabel}</h3>
                 {deArea.map((sv) => {
                   const on = sv.id in sel;
                   return (
