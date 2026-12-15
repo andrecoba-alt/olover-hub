@@ -623,3 +623,22 @@ button { cursor: pointer; }
 .tabla-creditos input.nombre-servicio:focus { border-color: #3d7bd9; background: #fff; outline: none; }
 .nuevo-servicio { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
 @media (max-width: 760px) { .nuevo-servicio { grid-template-columns: 1fr; } .nuevo-servicio > * { grid-column: auto !important; } }
+
+/* Fees mensuales (lista interna) */
+.fm-h2 { margin: 26px 0 10px; font-size: 20px; letter-spacing: -0.01em; }
+.fm-aprob { margin-top: 18px; border-radius: 18px; padding: 14px 16px; background: #F3F8DF; display: grid; gap: 6px; font-size: 14px; }
+.fm-aprob p { margin: 0; }
+.fm-cap { margin-top: 22px; border-radius: 22px; padding: 20px 22px; background: var(--navy); color: #FFFFFF; display: grid; gap: 14px; }
+.fm-cap .eyebrow { color: #A9B6CF; }
+.fm-cap h3 { margin: 4px 0 0; font-size: 20px; }
+.fm-cap .small-link { color: #C9D3E6; font-size: 13px; }
+.fm-cap .muted { color: #A9B6CF; }
+.fm-cap-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px; }
+.fm-cap-barra { position: relative; height: 14px; border-radius: 99px; background: rgba(255,255,255,0.12); }
+.fm-cap-barra span { display: block; height: 100%; border-radius: 99px; background: var(--lime); }
+.fm-cap-barra i { position: absolute; top: -5px; width: 3px; height: 24px; border-radius: 2px; background: #FFFFFF; transform: translateX(-50%); }
+.fm-cap-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.fm-cap-nums b { display: block; font-size: 26px; letter-spacing: -0.02em; }
+.fm-cap-nums small { color: #C9D3E6; font-size: 12.5px; }
+.fm-nuevo { margin-top: 14px; border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
+@media (max-width: 700px) { .fm-cap-nums { grid-template-columns: 1fr; } }

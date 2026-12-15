@@ -6,6 +6,16 @@ import { supabase } from '../lib/supabase.js';
 import { cop, fechaLarga, hoyBogota } from '../lib/moneda.js';
 import { finVigencia, num1, nuevoToken, resumenFee } from '../lib/fees.js';
 import { saldoRodaje } from '../lib/rodaje.js';
+import FeePortal from './FeePortal.jsx';
+import { nombreMes, regalo as regaloMensual, resumenMes } from '../lib/feeMensual.js';
+
+// Planes de la propuesta 2027 (precio al mes sin IVA)
+const PLANES_2027 = {
+  Esencial: { creditos_mes: 200, rodaje_horas_mes: 12, regalo_creditos: 60, copy_incluido: false, precio_mes: 25400000 },
+  Crecimiento: { creditos_mes: 350, rodaje_horas_mes: 24, regalo_creditos: 120, copy_incluido: true, precio_mes: 50800000 },
+  Integral: { creditos_mes: 500, rodaje_horas_mes: 36, regalo_creditos: 200, copy_incluido: true, precio_mes: 71200000 },
+};
+const mesHoy = () => `${hoyBogota().slice(0, 7)}-01`;
 
 function Barra({ r }) {
   const tot = Math.max(r.creditos, r.descontados + r.reservados) || 1;
@@ -23,12 +33,16 @@ export default function Fees() {
   const [error, setError] = useState('');
   const [activar, setActivar] = useState('');
   const cargar = async () => {
-    const [p, c] = await Promise.all([
+    const [p, c, a, s, ap, cl] = await Promise.all([
       supabase.from('paquetes').select('*, clientes(nombre)').order('created_at', { ascending: false }),
       supabase.from('fee_consumos').select('paquete_id, creditos, estado').limit(10000),
+      supabase.from('credito_ajustes').select('*').eq('id', 1).single(),
+      supabase.from('fee_solicitudes').select('paquete_id, mes, creditos, creditos_extra, bolsa, estado').limit(20000),
+      supabase.from('propuesta_aprobaciones').select('*').order('created_at', { ascending: false }),
+      supabase.from('clientes').select('id, nombre').eq('activo', true).order('nombre'),
     ]);
     if (p.error || c.error) { setError((p.error || c.error).message); return; }
-    setD({ paquetes: p.data, consumos: c.data });
+    setD({ paquetes: p.data, consumos: c.data, ajustes: a.data || {}, solicitudes: s.error ? [] : s.data, aprobaciones: ap.error ? [] : ap.data, clientes: cl.data || [] });
   };
   useEffect(() => { cargar(); }, []);
 
@@ -40,7 +54,8 @@ export default function Fees() {
     navigate(`/fees/${activar}`);
   };
 
-  const activos = d ? d.paquetes.filter((p) => p.estado === 'activo') : [];
+  const activos = d ? d.paquetes.filter((p) => p.estado === 'activo' && !p.creditos_mes) : [];
+  const mensuales = d ? d.paquetes.filter((p) => p.estado === 'activo' && p.creditos_mes) : [];
   const terminados = d ? d.paquetes.filter((p) => p.estado === 'terminado') : [];
   const borradores = d ? d.paquetes.filter((p) => p.estado === 'borrador') : [];
 
@@ -57,7 +72,33 @@ export default function Fees() {
       {!d && !error && <div className="empty">Cargando…</div>}
       {d && (
         <>
-          {!activos.length && <div className="empty">Aún no hay fees activos. Elige abajo el plan de créditos que el cliente aceptó para empezar a descontar.</div>}
+          {d.aprobaciones.length > 0 && (
+            <section className="fm-aprob">
+              <b>Propuestas aprobadas desde su página</b>
+              {d.aprobaciones.map((a) => <p key={a.id}><span className="chip fee">{a.plan || 'Sin plan'}</span> {a.nombre}{a.cargo ? ` · ${a.cargo}` : ''}{a.correo ? ` · ${a.correo}` : ''} · {fechaLarga(a.created_at.slice(0, 10))} · <span className="muted">{a.propuesta}</span>{a.comentario ? <><br /><span className="muted">“{a.comentario}”</span></> : null}</p>)}
+            </section>
+          )}
+          <Capacidad d={d} mensuales={mensuales} recargar={cargar} />
+          <h2 className="fm-h2">Fees mensuales</h2>
+          <div className="fee-lista">
+            {mensuales.map((p) => {
+              const sol = d.solicitudes.filter((x) => x.paquete_id === p.id);
+              const dd = { solicitudes: sol, creditos_mes: p.creditos_mes, regalo_creditos: p.regalo_creditos, regalo_meses: p.regalo_meses, regalo_activo_mes: p.regalo_activo_mes, inicio: p.inicio, mes_actual: mesHoy() };
+              const r = resumenMes(dd, mesHoy()); const g = regaloMensual(dd);
+              return (
+                <Link key={p.id} to={`/fees/${p.id}`} className="fee-card">
+                  <small className="muted">{p.clientes?.nombre || 'Sin cliente'}{p.demo ? ' · prueba' : ''}</small>
+                  <b>Plan {p.plan_nombre || p.nombre}</b>
+                  <div className="fee-barra"><span className="fee-desc" style={{ width: `${Math.min(100, (r.usados / (r.total || 1)) * 100)}%` }} /></div>
+                  <div className="fee-nums"><span><b>{num1(r.disponibles)}</b> disponibles en {nombreMes(mesHoy()).split(' ')[0]}</span><span>{num1(r.usados)} de {num1(r.total)} créditos · regalo {num1(g.disponibles)}</span></div>
+                  <small className="muted">{sol.filter((x) => !['entregada', 'cancelada'].includes(x.estado)).length} solicitudes activas{p.enlace_activo ? ' · el cliente tiene enlace' : ''}</small>
+                </Link>
+              );
+            })}
+          </div>
+          <NuevoMensual d={d} navigate={navigate} setError={setError} />
+          <h2 className="fm-h2">Planes de créditos por paquete</h2>
+          {!activos.length && <div className="empty">Aún no hay fees por paquete activos. Elige abajo el plan de créditos que el cliente aceptó para empezar a descontar.</div>}
           <div className="fee-lista">
             {activos.map((p) => {
               const r = resumenFee(p, d.consumos);
@@ -102,6 +143,112 @@ export default function Fees() {
   );
 }
 
+// Capacidad del equipo (solo OLOVER): cuánto del 100 % ya está comprometido en fees mensuales
+function Capacidad({ d, mensuales, recargar }) {
+  const cap = Number(d.ajustes?.capacidad_creditos_mes) || 880;
+  const [edita, setEdita] = useState(false);
+  const [v, setV] = useState(cap);
+  const comp = mensuales.reduce((t, p) => t + Number(p.creditos_mes || 0), 0);
+  const ids = new Set(mensuales.map((p) => p.id));
+  const usoMes = d.solicitudes.filter((s) => ids.has(s.paquete_id) && s.mes === mesHoy() && s.estado !== 'cancelada' && ['mes', 'regalo'].includes(s.bolsa))
+    .reduce((t, s) => t + Number(s.creditos || 0) + Number(s.creditos_extra || 0), 0);
+  const pct = (x) => `${Math.round((x / cap) * 100)} %`;
+  const guardar = async () => { const r = await supabase.from('credito_ajustes').update({ capacidad_creditos_mes: Math.max(1, Math.round(Number(v) || 0)) }).eq('id', 1); if (!r.error) { setEdita(false); recargar(); } };
+  return (
+    <section className="fm-cap">
+      <div className="fm-cap-h">
+        <div><span className="eyebrow">Solo OLOVER · el cliente no ve esto</span><h3>Capacidad del equipo</h3></div>
+        {edita
+          ? <div className="row-inline"><input type="number" value={v} onChange={(e) => setV(e.target.value)} aria-label="Capacidad en créditos al mes" style={{ width: 120 }} /><button type="button" className="btn btn-dark" onClick={guardar}>Guardar</button></div>
+          : <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => setEdita(true)}>100 % ≈ {num1(cap)} créditos al mes · cambiar</button>}
+      </div>
+      <div className="fm-cap-barra"><span style={{ width: `${Math.min(100, (comp / cap) * 100)}%` }} /><i style={{ left: `${Math.min(100, (usoMes / cap) * 100)}%` }} title="Uso real de este mes" /></div>
+      <div className="fm-cap-nums">
+        <div><b>{pct(comp)}</b><small>comprometido en fees ({num1(comp)} créditos al mes)</small></div>
+        <div><b>{pct(usoMes)}</b><small>usado este mes ({num1(usoMes)} créditos)</small></div>
+        <div><b>{pct(Math.max(0, cap - comp))}</b><small>libre para otros clientes y piezas sueltas</small></div>
+      </div>
+      {mensuales.length > 0 && <p className="muted" style={{ margin: 0 }}>{mensuales.map((p) => `${p.clientes?.nombre || 'Sin cliente'} ${p.plan_nombre}${p.demo ? ' (prueba)' : ''}: ${pct(p.creditos_mes)}`).join(' · ')}. Rodaje (Mauro) y copy van aparte.</p>}
+    </section>
+  );
+}
+
+function NuevoMensual({ d, navigate, setError }) {
+  const [f, setF] = useState(null);
+  if (!f) return <button type="button" className="btn btn-light" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => setF({ cliente_id: d.clientes[0]?.id || '', plan: 'Crecimiento', inicio: '2027-01-01' })}>+ Agregar fee mensual</button>;
+  const crear = async () => {
+    const pl = PLANES_2027[f.plan];
+    const ref = d.paquetes.find((p) => p.creditos_mes);
+    const nuevo = { nombre: `Plan ${f.plan} 2027`, plan_nombre: f.plan, cliente_id: f.cliente_id || null, estado: 'activo', creditos: pl.creditos_mes * 12, creditos_mes: pl.creditos_mes,
+      valor_credito: 100000, precio: pl.precio_mes * 12, meses: 12, inicio: f.inicio, regalo_creditos: pl.regalo_creditos, rodaje_horas_mes: pl.rodaje_horas_mes, copy_incluido: pl.copy_incluido, rodaje_vence_meses: 3 };
+    const r = await supabase.from('paquetes').insert(nuevo).select('id').single();
+    if (r.error) { setError(r.error.message); return; }
+    if (ref) {
+      const it = await supabase.from('paquete_items').select('posicion, concepto, cantidad, creditos_unidad, horas_unidad, area, tipo, descripcion').eq('paquete_id', ref.id);
+      if (it.data?.length) await supabase.from('paquete_items').insert(it.data.filter((x) => pl.copy_incluido || x.tipo !== 'copy').map((x) => ({ ...x, paquete_id: r.data.id })));
+    }
+    const cli = d.clientes.find((c) => c.id === f.cliente_id);
+    if (cli) await supabase.from('fee_empresas').insert({ paquete_id: r.data.id, nombre: cli.nombre, color: '#007cdc', orden: 1 });
+    navigate(`/fees/${r.data.id}`);
+  };
+  const pl = PLANES_2027[f.plan];
+  return (
+    <section className="block fm-nuevo">
+      <h3>Nuevo fee mensual <small>· con los planes de la propuesta 2027</small></h3>
+      <div className="row-inline wrap" style={{ gap: 10, alignItems: 'flex-end' }}>
+        <label className="field">Cliente<select value={f.cliente_id} onChange={(e) => setF({ ...f, cliente_id: e.target.value })}>{d.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
+        <label className="field">Plan<select value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })}>{Object.keys(PLANES_2027).map((k) => <option key={k} value={k}>{k}</option>)}</select></label>
+        <label className="field">Inicio<input type="date" value={f.inicio} onChange={(e) => setF({ ...f, inicio: e.target.value })} /></label>
+        <button type="button" className="btn btn-dark" onClick={crear}>Crear fee</button>
+        <button type="button" className="btn btn-light" onClick={() => setF(null)}>Cancelar</button>
+      </div>
+      <p className="muted" style={{ margin: 0 }}>{num1(pl.creditos_mes)} créditos al mes · {pl.rodaje_horas_mes} h de rodaje al mes · {pl.regalo_creditos} créditos de regalo · {pl.copy_incluido ? 'copy incluido' : 'sin copy'} · {cop(pl.precio_mes)} al mes. Los servicios se copian del último fee mensual; después agregas compañías y personas.</p>
+    </section>
+  );
+}
+
+// Fee mensual visto desde el Hub: el mismo portal del cliente, con las herramientas de OLOVER
+function FeeMensualAdmin({ p, actualizar }) {
+  const [aviso, setAviso] = useState('');
+  const base = window.location.origin;
+  const consulta = p.token ? `${base}/fee/${p.token}` : '';
+  const gestion = p.token_gestion ? `${base}/fee/${p.token_gestion}` : '';
+  const copiar = async (t, msg) => { try { await navigator.clipboard.writeText(t); setAviso(msg); } catch { window.prompt('Copia el enlace:', t); } setTimeout(() => setAviso(''), 3000); };
+  const crearEnlaces = () => actualizar({ token: p.token || nuevoToken(), token_gestion: p.token_gestion || nuevoToken(), enlace_activo: true }, 'Enlaces activados.');
+  return (
+    <>
+      <header className="page-head">
+        <div>
+          <span className="eyebrow"><Link to="/fees">← Fees</Link></span>
+          <h1>{p.clientes?.nombre || 'Sin cliente'} · Plan {p.plan_nombre}{p.demo ? ' (prueba)' : ''}</h1>
+          <p>{p.inicio ? `Desde ${fechaLarga(p.inicio)} · ` : ''}{num1(p.creditos_mes)} créditos al mes · {num1(p.rodaje_horas_mes)} h de rodaje · {num1(p.regalo_creditos)} de regalo · {cop(Math.round(p.precio / (p.meses || 12)))} al mes</p>
+        </div>
+      </header>
+      <FeePortal adminId={p.id} arriba={(
+        <div className="fp-olover">
+          <div className="fp-olover-l">
+            {p.enlace_activo && p.token ? (
+              <>
+                <span>Enlaces del cliente:</span>
+                <button type="button" className="fp-btn fp-btn-light" onClick={() => copiar(consulta, 'Enlace de consulta copiado: todos pueden ver.')}>Copiar enlace de consulta</button>
+                <button type="button" className="fp-btn fp-btn-light" onClick={() => copiar(gestion, 'Enlace de gestión copiado: solo para quien coordina.')}>Copiar enlace de gestión</button>
+                <a className="fp-btn fp-btn-light" href={gestion} target="_blank" rel="noreferrer">Ver como el cliente ↗</a>
+              </>
+            ) : <button type="button" className="fp-btn fp-btn-dark" onClick={crearEnlaces}>Crear enlaces para el cliente</button>}
+          </div>
+          {p.enlace_activo && (
+            <div className="fp-olover-l">
+              <button type="button" className="small-link" style={{ border: 0, background: 'none' }} onClick={() => window.confirm('Los enlaces actuales dejarán de funcionar. ¿Crear nuevos?') && actualizar({ token: nuevoToken(), token_gestion: nuevoToken() }, 'Enlaces nuevos creados.')}>Cambiar enlaces</button>
+              <button type="button" className="small-link" style={{ border: 0, background: 'none', color: 'var(--danger)' }} onClick={() => actualizar({ enlace_activo: false }, 'Enlaces desactivados.')}>Desactivar</button>
+            </div>
+          )}
+          {aviso && <div className="toast" role="status">{aviso}</div>}
+        </div>
+      )} />
+    </>
+  );
+}
+
 const VACIO = { descripcion: '', servicio: '', cantidad: '', creditos: '', estado: 'descontado', fecha: '', entregable: '' };
 
 export function FeeDetalle() {
@@ -129,6 +276,9 @@ export function FeeDetalle() {
 
   if (error && !p) return <div className="empty">{error}</div>;
   if (!p) return <div className="empty">Cargando…</div>;
+  if (p.creditos_mes) {
+    return <FeeMensualAdmin p={p} actualizar={async (cambio, msg) => { const res = await supabase.from('paquetes').update(cambio).eq('id', id); if (res.error) { setError(res.error.message); return; } if (msg) setAviso(msg); cargar(); }} />;
+  }
   const r = resumenFee(p, consumos);
   const rod = saldoRodaje(p, consumos, tarifas, hoyBogota());
   const consumosCr = consumos.filter((c) => c.bolsa !== 'rodaje');
@@ -335,9 +485,14 @@ export function FeeDetalle() {
 export function FeePublico() {
   const { token } = useParams();
   const [d, setD] = useState(undefined);
+  const [mensual, setMensual] = useState(false);
   useEffect(() => {
-    supabase.rpc('fee_publico', { p_token: token }).then(({ data, error }) => setD(error ? null : data));
+    supabase.rpc('fee_portal', { p_token: token }).then(({ data, error }) => {
+      if (!error && data) { setMensual(true); return; }
+      supabase.rpc('fee_publico', { p_token: token }).then((r) => setD(r.error ? null : r.data));
+    });
   }, [token]);
+  if (mensual) return <FeePortal token={token} />;
 
   if (d === undefined) return <div className="pub"><div className="empty">Cargando…</div></div>;
   if (!d) return <div className="pub"><div className="empty">Este enlace no está disponible. Pídele uno nuevo a OLOVER Studio.</div></div>;
