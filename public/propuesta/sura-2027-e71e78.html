@@ -106,7 +106,7 @@ nav .cta:hover{color:var(--deep)}
     <div>
       <span class="brand" id="brand" aria-label="OLOVER"></span>
       <h1>Ideas<span>en movimiento</span></h1>
-      <p class="sub">Un equipo creativo que piensa contigo, se adelanta a lo que necesitas y lleva cada idea a todos los formatos del contenido orgánico y la pauta.</p>
+      <p class="sub">Creatividad, estrategia y producción que se mueven al ritmo de cada campaña.</p>
       <div class="ctas"><a href="#planes">Ver planes</a><a href="#servicios">Qué incluye</a></div>
       <div class="stats">
         <div><b>1 bolsa</b><span>de créditos para todos los formatos y compañías</span></div>
@@ -456,21 +456,8 @@ nav .cta:hover{color:var(--deep)}
 <section id="ahorro" class="band">
   <div class="w">
     <p class="eyebrow rv">Ahorro</p>
-    <h2 class="rv">Más producción por cada peso.</h2>
-    <p class="lead rv">Tarifas más bajas, una sola bolsa para todas las compañías y ahorro garantizado en rodaje y créditos de regalo.</p>
-    <div class="why">
-      <div class="rv"><span class="k">Tarifas 2027</span><h3>Bajamos precios en lugar de subirlos</h3><p>La IA y procesos más ágiles reducen tiempos de producción. Ese ahorro se traslada a las tarifas.</p>
-        <ul class="drop">
-          <li><span>Carrusel de 4 láminas</span><s>$420.000</s><b>$330.000</b><em>−21 %</em></li>
-          <li><span>Imágenes generadas con IA</span><s>$70.000</s><b>$50.000</b><em>−29 %</em></li>
-          <li><span>Adaptación de formato</span><s>$60.000</s><b>$50.000</b><em>−17 %</em></li>
-          <li><span>Carrusel de 6 láminas</span><s>$600.000</s><b>$450.000</b><em>−25 %</em></li>
-        </ul></div>
-      <div class="rv"><span class="k">Una sola bolsa</span><h3>Créditos optimizados entre compañías</h3><p>Todas las líneas de negocio acceden a la misma bolsa. Los créditos disponibles los puede usar cualquier compañía, así la capacidad del plan se aprovecha completa cada mes.</p>
-        <div class="hist"><span>Facturación con las compañías de SURA</span><b>≈ $609 M al año</b><em>en fees y solicitudes separadas</em></div></div>
-      <div class="rv"><span class="k">Rodaje</span><h3>18 % menos por hora</h3><p>Tarifa preferencial para todas las horas de rodaje del plan.</p><div class="bars" id="bars"></div></div>
-    </div>
-    <h3 class="svh rv">Ahorro anual por plan</h3>
+    <h2 class="rv">Ahorro anual por plan.</h2>
+    <p class="lead rv">Lo que cada plan ahorra al año en horas de rodaje y créditos de regalo.</p>
     <div class="sv" id="svPlans"></div>
   </div>
 </section>
@@ -683,7 +670,7 @@ const drawCards = () => {
         <p class="alc-n eqn"><sup>*</sup> Cada cifra es el total de créditos llevado a un solo formato. No es un paquete de piezas: los créditos se combinan según lo que pida cada mes.</p>
         <ul class="chk"><li>Dirección creativa en cada pieza</li><li>2 rondas de ajustes incluidas</li><li>Consumo en vivo, crédito por crédito</li></ul></div>
       <div class="grp"><h5>Producción audiovisual</h5>
-        <div class="big2"><b>${p.h*k} h</b><span>de rodaje ${per}, a $450.000 la hora</span></div>
+        <div class="big2"><b>${p.h*k} h</b><span>de rodaje disponibles ${per}</span></div>
         <ul class="chk"><li>Horas no usadas disponibles hasta 3 meses</li><li>Gestión administrativa de relacionamiento UGC</li></ul></div>
       <div class="grp"><h5>Copy e ideación</h5>
         <ul class="chk">${p.copy?'<li>Copys para anuncios, redes y guiones</li><li>Sesión mensual de ideación: tendencias y contenidos para redes</li><li>Incluido en el plan, sin consumir créditos</li>':'<li class="off">No incluido en este plan</li>'}</ul></div>
@@ -707,7 +694,7 @@ $('svPlans').innerHTML = plans.map(p=>{ const c = calc(p);
     <li><span>Créditos de regalo (${p.bolsa})</span><b>${mill(c.sBol*12)}</b></li></ul></div>`; }).join('');
 /* Barras de rodaje */
 const br = [['Precio regular',HORA],['En el plan',HP,1]];
-$('bars').innerHTML = br.map(r=>`<div class="bar${r[2]?' good':''}"><small><span>${r[0]}</span><b>${fmt(r[1])}</b></small><p><span data-w="${r[1]/br[0][1]*100}"></span></p></div>`).join('') ;
+if ($('bars')) $('bars').innerHTML = br.map(r=>`<div class="bar${r[2]?' good':''}"><small><span>${r[0]}</span><b>${fmt(r[1])}</b></small><p><span data-w="${r[1]/br[0][1]*100}"></span></p></div>`).join('') ;
 
 /* Apariciones */
 const io = new IntersectionObserver(es=>es.forEach(e=>{ if(!e.isIntersecting) return; e.target.classList.add('on'); e.target.querySelectorAll('[data-w]').forEach(s=>s.style.width=s.dataset.w+'%'); io.unobserve(e.target); }),{threshold:.15});
