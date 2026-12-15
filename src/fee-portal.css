@@ -292,3 +292,51 @@
   .fp-repro span { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .fp *, .fp-velo, .fp-cajon { animation: none !important; transition: none !important; } }
+
+/* Cotizaciones y tarifario */
+.e-por_aprobar { background: #fff4d6; color: #7a5300; box-shadow: inset 0 0 0 1px #f0c75e; }
+.fp-nota-pend { margin: 12px 0 0; font-size: 13px; color: #ffe08a; }
+.fp-cotis { display: grid; gap: 12px; }
+.fp-coti { border: 1px solid #f0d58a; border-radius: 22px; background: #fffdf6; padding: 16px 18px; display: grid; gap: 12px; }
+.fp-coti header { display: grid; gap: 4px; }
+.fp-coti-t { border: 0; background: none; padding: 0; text-align: left; font-size: 18px; font-weight: 700; color: var(--tx); letter-spacing: -.01em; }
+.fp-coti-b { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.fp-coti-total { border-radius: 16px; background: #fff; border: 1px solid var(--li); padding: 14px 16px; display: grid; gap: 6px; }
+.fp-coti-total small { color: var(--mu); font-size: 12.5px; }
+.fp-coti-total small.neg { color: #a2330c; font-weight: 600; }
+.fp-coti-total b { font-size: 34px; letter-spacing: -.03em; line-height: 1; }
+.fp-coti-total b em { font-style: normal; font-size: 14px; font-weight: 500; color: var(--mu); }
+.fp-aprobar-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.fp-cambios { display: grid; gap: 8px; }
+.fp-cambios textarea { width: 100%; border: 1px solid #d9dce3; border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 14px; }
+.fp-desglose { display: grid; gap: 6px; }
+.fp-desglose table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.fp-desglose th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--mu); padding: 6px 8px; border-bottom: 1px solid var(--li); }
+.fp-desglose td { padding: 7px 8px; border-bottom: 1px solid var(--li); }
+.fp-desglose .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fp-desglose tfoot td { font-weight: 700; border-bottom: 0; }
+.fp-desglose small { color: var(--mu); font-size: 12px; }
+.fp-desglose p { margin: 2px 0 0; font-size: 13px; color: var(--mu); }
+.fp-row-pend { grid-template-columns: 40px minmax(0, 1fr) auto auto; }
+.fp-cotizador { background: #f6f9ff; }
+.fp-cotizador h4 small { font-weight: 500; color: var(--mu); }
+.fp-cot-filas { display: flex; flex-direction: column; gap: 6px; }
+.fp-cot-fila, .fp-cot-cab { display: grid; grid-template-columns: minmax(0, 1fr) 64px 72px 92px 32px; gap: 6px; align-items: center; }
+.fp-cot-cab { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mu); }
+.fp-cot-fila select, .fp-cot-fila input { min-height: 40px; border: 1px solid #d9dce3; border-radius: 10px; padding: 0 8px; font: inherit; font-size: 13px; background: #fff; min-width: 0; }
+.fp-cot-sub { text-align: right; font-size: 13px; line-height: 1.2; }
+.fp-cot-sub small { display: block; color: var(--mu); font-size: 11px; }
+.fp-cot-fila .fp-x { width: 32px; height: 32px; font-size: 16px; }
+.fp-cot-total { display: flex; align-items: baseline; gap: 10px; padding: 10px 0; border-top: 1px solid var(--li); }
+.fp-cot-total span { color: var(--mu); font-size: 13px; }
+.fp-cot-total b { font-size: 22px; }
+.fp-cot-total small { color: var(--mu); }
+.fp-tarifas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.fp-tarifas ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.fp-tarifas li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--li); font-size: 14px; }
+.fp-tarifas li:last-child { border-bottom: 0; }
+.fp-tarifas li small { display: block; color: var(--mu); font-size: 12px; margin-top: 2px; }
+.fp-tarifas em { font-style: normal; white-space: nowrap; text-align: right; color: var(--mu); font-size: 13px; }
+.fp-tarifas em b { color: var(--tx); font-size: 15px; }
+.fp-tarifas em small { display: block; }
+@media (max-width: 980px) { .fp-coti-b, .fp-tarifas { grid-template-columns: 1fr; } }

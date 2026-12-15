@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import {
-  ACTIVOS, BOLSAS, ESTADOS, TIPOS, agrupar, diasEntrega, fechaCorta, fechaHora, mesesPlan, n1, nombreMes,
+  ACTIVOS, BOLSAS, CATS_TARIFARIO, ESTADOS, PENDIENTES, TIPOS, agrupar, aprobada, catDe, diasEntrega, fechaCorta, fechaHora, mesesPlan, n1, nombreMes, pesos,
   regalo as calcRegalo, resumenMes, rodaje as calcRodaje, totalCr,
 } from '../lib/feeMensual.js';
 import '../fee-portal.css';
@@ -100,11 +100,13 @@ export default function FeePortal({ token, adminId, arriba }) {
       {arriba}
       <Resumen d={d} mes={mesSel} setMes={setMes} />
       <nav className="fp-tabs" aria-label="Secciones">
-        {[['trafico', 'Tráfico', d.solicitudes.filter((s) => ACTIVOS.includes(s.estado)).length], ['entregas', 'Entregas'], ['metricas', 'Métricas'], ['actividad', 'Trazabilidad'], ...(admin ? [['equipo', 'Compañías y personas']] : [])]
+        {[['trafico', 'Tráfico', d.solicitudes.filter((s) => ACTIVOS.includes(s.estado)).length], ['aprobar', 'Por aprobar', d.solicitudes.filter((s) => PENDIENTES.includes(s.estado)).length], ['entregas', 'Entregas'], ['metricas', 'Métricas'], ['tarifario', 'Tarifario'], ['actividad', 'Trazabilidad'], ...(admin ? [['equipo', 'Compañías y personas']] : [])]
           .map(([k, l, c]) => <button key={k} type="button" className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{c ? <span>{c}</span> : null}</button>)}
       </nav>
       {error && <div className="fp-error" role="alert">{error}</div>}
       {tab === 'trafico' && <Trafico d={d} gestiona={gestiona} abrir={setAbierta} nueva={() => setNueva(true)} act={act} ocupado={ocupado} />}
+      {tab === 'aprobar' && <Aprobaciones d={d} rol={d.rol} act={act} abrir={setAbierta} />}
+      {tab === 'tarifario' && <Tarifario d={d} admin={admin} act={act} />}
       {tab === 'entregas' && <Entregas d={d} abrir={setAbierta} />}
       {tab === 'metricas' && <Metricas d={d} mes={mesSel} />}
       {tab === 'actividad' && <Actividad d={d} abrir={setAbierta} />}
@@ -206,17 +208,16 @@ function Resumen({ d, mes, setMes }) {
                 : `usados de ${n1(r.total)} · los créditos del mes no se acumulan`}</small>
             </div>
           </div>
-          <div className="fp-barra" role="img" aria-label={`${n1(r.entregados)} entregados, ${n1(r.enCurso)} en curso, ${n1(r.porConfirmar)} por confirmar de ${n1(r.total)}`}>
+          <div className="fp-barra" role="img" aria-label={`${n1(r.entregados)} entregados y ${n1(r.enCurso)} en curso de ${n1(r.total)}`}>
             <span className="b-ent" style={{ width: pct(r.entregados) }} />
             <span className="b-cur" style={{ width: pct(r.enCurso) }} />
-            <span className="b-con" style={{ width: pct(r.porConfirmar) }} />
           </div>
           <div className="fp-leyenda">
             <span><i className="b-ent" />Entregados <b>{n1(r.entregados)}</b></span>
-            <span><i className="b-cur" />En curso <b>{n1(r.enCurso)}</b></span>
-            <span><i className="b-con" />Por confirmar <b>{n1(r.porConfirmar)}</b></span>
+            <span><i className="b-cur" />Aprobados en curso <b>{n1(r.enCurso)}</b></span>
             <span><i />Disponibles <b>{n1(Math.max(0, r.disponibles))}</b></span>
           </div>
+          {actual && r.cotizaciones > 0 && <p className="fp-nota-pend">{r.cotizaciones} {r.cotizaciones === 1 ? 'cotización espera' : 'cotizaciones esperan'} aprobación por {n1(r.porAprobar)} créditos. Se descuentan al aprobar.</p>}
           {r.regaloMes > 0 && <p className="fp-nota-regalo"><IcoRegalo size={16} /> Además se usaron {n1(r.regaloMes)} créditos de regalo en {nombreMes(mes)}.</p>}
         </div>
         <div className="fp-mini">
@@ -240,7 +241,7 @@ function Resumen({ d, mes, setMes }) {
             <span className="fp-mini-ico" style={{ color: '#007cdc' }}><IcoTipo tipo="otro" /></span>
             <small>En el tráfico</small>
             <b>{activas.length} <em>activas</em></b>
-            <small>{revision ? `${revision} esperan tu revisión` : 'Nada pendiente de revisión'}</small>
+            <small>{revision ? `${revision} esperan tu revisión` : 'Nada pendiente de revisión'}{r.porCotizar ? ` · ${r.porCotizar} por cotizar` : ''}</small>
           </div>
         </div>
       </div>
@@ -417,7 +418,7 @@ function Metricas({ d, mes }) {
   const [rango, setRango] = useState('mes');
   const emp = Object.fromEntries(d.empresas.map((e) => [e.id, e]));
   const per = Object.fromEntries(d.personas.map((p) => [p.id, p]));
-  const base = d.solicitudes.filter((s) => s.estado !== 'cancelada' && (rango === 'todo' || s.mes === mes));
+  const base = d.solicitudes.filter((s) => aprobada(s) && (rango === 'todo' || s.mes === mes));
   const conCr = base.filter((s) => ['mes', 'regalo'].includes(s.bolsa));
   const cr = conCr.reduce((t, s) => t + totalCr(s), 0);
   const entregadas = base.filter((s) => s.estado === 'entregada');
@@ -547,13 +548,17 @@ function Detalle({ d, s, rol, act, cerrar }) {
           <div><dt>Solicitó</dt><dd>{per?.nombre || '—'}{per?.cargo ? <small>{per.cargo}</small> : null}</dd></div>
           <div><dt>Área</dt><dd>{s.area || '—'}</dd></div>
           <div><dt>Servicio</dt><dd>{s.servicio || TIPOS[s.tipo]?.label}{s.cantidad ? ` × ${n1(s.cantidad)}` : ''}</dd></div>
-          <div><dt>{s.bolsa === 'rodaje' ? 'Horas' : 'Créditos'}</dt><dd>{s.bolsa === 'rodaje' ? `${n1(s.horas)} h` : s.bolsa === 'copy' ? 'Incluido' : <>{n1(s.creditos)}{Number(s.creditos_extra) > 0 && <small className="fp-extra">+{n1(s.creditos_extra)} por reproceso</small>}</>}</dd></div>
+          <div><dt>{s.bolsa === 'rodaje' ? 'Horas' : PENDIENTES.includes(s.estado) ? (s.estado === 'recibida' ? 'Créditos estimados' : 'Créditos cotizados') : 'Créditos'}</dt><dd>{s.bolsa === 'rodaje' ? `${n1(s.horas)} h` : s.bolsa === 'copy' ? 'Incluido' : <>{n1(s.creditos)}{Number(s.creditos_extra) > 0 && <small className="fp-extra">+{n1(s.creditos_extra)} por reproceso</small>}</>}</dd></div>
           <div><dt>Fecha deseada</dt><dd>{s.fecha_deseada ? fechaCorta(s.fecha_deseada) : '—'}</dd></div>
           <div><dt>Pedida</dt><dd>{fechaHora(s.created_at)}</dd></div>
+          {s.aprobada_at && <div><dt>Aprobada</dt><dd>{fechaHora(s.aprobada_at)}{s.aprobada_por ? <small>{s.aprobada_por}</small> : null}</dd></div>}
           {s.entregada_at && <div><dt>Entregada</dt><dd>{fechaHora(s.entregada_at)}</dd></div>}
           {s.responsable_olover && <div><dt>En OLOVER</dt><dd>{s.responsable_olover}</dd></div>}
         </dl>
         {s.detalle && <p className="fp-detalle">{s.detalle}</p>}
+        {!admin && (s.cotizacion || []).length > 0 && <Desglose d={d} s={s} />}
+        {admin && PENDIENTES.includes(s.estado) && <Cotizador d={d} s={s} act={act} />}
+        {admin && !PENDIENTES.includes(s.estado) && (s.cotizacion || []).length > 0 && <Desglose d={d} s={s} admin />}
         {/^https?:/i.test(s.entregable_url || '') && <a className="fp-btn fp-btn-dark" href={s.entregable_url} target="_blank" rel="noreferrer">Abrir entrega ↗</a>}
 
         {admin && ed && (
@@ -589,7 +594,8 @@ function Detalle({ d, s, rol, act, cerrar }) {
             <button type="submit" className="fp-btn fp-btn-dark" disabled={!nota.trim()}>Agregar nota</button>
           </form>
         )}
-        {gestiona && (admin ? !['cancelada', 'entregada'].includes(s.estado) : s.estado === 'recibida') && (
+        {rol === 'gestion' && s.estado === 'por_aprobar' && <AprobarBotones s={s} act={act} />}
+        {gestiona && (admin ? !['cancelada', 'entregada'].includes(s.estado) : PENDIENTES.includes(s.estado)) && (
           <button type="button" className="fp-cancelar" onClick={() => window.confirm('¿Cancelar esta solicitud? Sus créditos vuelven a quedar disponibles.') && act('cancelar', { solicitud_id: s.id }, 'Solicitud cancelada.')}>Cancelar solicitud</button>
         )}
       </aside>
@@ -599,7 +605,7 @@ function Detalle({ d, s, rol, act, cerrar }) {
 
 // ---------------------------------------------------------------- Nueva solicitud
 function Nueva({ d, admin, act, cerrar }) {
-  const tipos = ['diseno', 'animacion', 'video', ...(d.rodaje_horas_mes > 0 ? ['rodaje'] : []), ...(d.copy_incluido ? ['copy'] : [])];
+  const tipos = ['diseno', 'animacion', 'video', 'otro', ...(d.rodaje_horas_mes > 0 ? ['rodaje'] : []), ...(d.copy_incluido ? ['copy'] : [])];
   const [f, setF] = useState({ empresa_id: d.empresas[0]?.id || '', persona_id: '', tipo: 'diseno', servicio: '', cantidad: '1', horas: '4', titulo: '', detalle: '', fecha_deseada: '' });
   const personas = d.personas.filter((p) => p.activo && (!f.empresa_id || p.empresa_id === f.empresa_id));
   const servicios = d.servicios.filter((x) => x.tipo === f.tipo);
@@ -613,7 +619,7 @@ function Nueva({ d, admin, act, cerrar }) {
   const bolsa = f.tipo === 'rodaje' ? 'rodaje' : f.tipo === 'copy' ? 'copy' : g.activo ? 'regalo' : 'mes';
   const enviar = async (e) => {
     e.preventDefault();
-    const ok = await act('nueva', { ...f, horas: f.tipo === 'rodaje' ? f.horas : '', cantidad: f.tipo === 'rodaje' ? f.horas : f.cantidad, ...(admin ? { creditos: est } : {}) }, 'Solicitud enviada al tráfico.');
+    const ok = await act('nueva', { ...f, horas: f.tipo === 'rodaje' ? f.horas : '', cantidad: f.tipo === 'rodaje' ? f.horas : f.cantidad, ...(admin && est ? { creditos: est } : {}) }, 'Solicitud enviada: OLOVER prepara la cotización.');
     if (ok) cerrar();
   };
   return (
@@ -629,7 +635,7 @@ function Nueva({ d, admin, act, cerrar }) {
           </div>
         </div>
         <div className="fp-form2">
-          {f.tipo !== 'rodaje' && f.tipo !== 'copy' && <label className="fp-campo">Pieza<select value={f.servicio} onChange={(e) => setF({ ...f, servicio: e.target.value })}>{servicios.map((x) => <option key={x.concepto} value={x.concepto}>{x.concepto} · {n1(x.creditos)} cr.</option>)}</select></label>}
+          {f.tipo !== 'rodaje' && f.tipo !== 'copy' && <label className="fp-campo">Pieza de referencia<select value={f.servicio} onChange={(e) => setF({ ...f, servicio: e.target.value })}>{servicios.map((x) => <option key={x.concepto} value={x.concepto}>{x.concepto} · {n1(x.creditos)} cr.</option>)}<option value="">Otra / no sé todavía</option></select></label>}
           {f.tipo !== 'rodaje' && f.tipo !== 'copy' && <label className="fp-campo">Cantidad<input type="number" min="0.5" step="0.5" value={f.cantidad} onChange={(e) => setF({ ...f, cantidad: e.target.value })} /></label>}
           {f.tipo === 'rodaje' && <label className="fp-campo">Horas de rodaje<input type="number" min="1" step="1" value={f.horas} onChange={(e) => setF({ ...f, horas: e.target.value, servicio: 'Hora de rodaje' })} /></label>}
           <label className="fp-campo">Fecha deseada<input type="date" value={f.fecha_deseada} onChange={(e) => setF({ ...f, fecha_deseada: e.target.value })} /></label>
@@ -639,13 +645,11 @@ function Nueva({ d, admin, act, cerrar }) {
         <div className={`fp-estimado b-${bolsa}`}>
           {bolsa === 'rodaje' && <span>Sale de las horas de rodaje: {n1(f.horas)} h de {n1(rod?.disponibles || 0)} h disponibles.</span>}
           {bolsa === 'copy' && <span>El copy está incluido en el plan: no consume créditos.</span>}
-          {bolsa === 'mes' && <span><b>≈ {n1(est)} créditos</b> de los {n1(Math.max(0, r.disponibles))} disponibles del mes. OLOVER confirma los créditos y la fecha.</span>}
-          {bolsa === 'regalo' && <span><IcoRegalo size={16} /> <b>≈ {n1(est)} créditos de regalo</b> de {n1(g.disponibles)} disponibles.</span>}
+          {(bolsa === 'mes' || bolsa === 'regalo') && <span>{est > 0 ? <><b>Estimado: ≈ {n1(est)} créditos.</b> </> : null}OLOVER te envía la cotización en créditos para aprobar antes de empezar. Hoy hay {n1(Math.max(0, r.disponibles))} disponibles{bolsa === 'regalo' ? ` y ${n1(g.disponibles)} de regalo` : ''}.</span>}
         </div>
-        {bolsa === 'mes' && est > r.disponibles && <p className="fp-aviso">No alcanzan los créditos del mes.{g.disponibles > 0 ? ' Puedes activar los créditos de regalo arriba a la derecha.' : ''}</p>}
         <div className="fp-acciones">
           <button type="button" className="fp-btn fp-btn-light" onClick={cerrar}>Cancelar</button>
-          <button type="submit" className="fp-btn fp-btn-dark" disabled={!f.titulo.trim() || (f.tipo !== 'rodaje' && f.tipo !== 'copy' && !f.servicio)}>Enviar al tráfico</button>
+          <button type="submit" className="fp-btn fp-btn-dark" disabled={!f.titulo.trim()}>Enviar solicitud</button>
         </div>
       </form>
     </Modal>
@@ -713,6 +717,217 @@ function Equipo({ d, act }) {
           </table>
         </div>
       </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- Cotizaciones por aprobar
+function AprobarBotones({ s, act }) {
+  const [cambios, setCambios] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  if (cambios) {
+    return (
+      <form className="fp-cambios" onSubmit={async (e) => { e.preventDefault(); if (await act('rechazar', { solicitud_id: s.id, motivo }, 'Le pediste cambios a OLOVER.')) setCambios(false); }}>
+        <textarea rows={2} autoFocus value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="¿Qué cambiamos? Ej.: solo 3 versiones, sin locución…" aria-label="Cambios a la cotización" />
+        <div className="fp-acciones" style={{ marginTop: 0 }}>
+          <button type="button" className="fp-btn fp-btn-light" onClick={() => setCambios(false)}>Volver</button>
+          <button type="submit" className="fp-btn fp-btn-dark" disabled={!motivo.trim()}>Enviar cambios</button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <div className="fp-aprobar-btns">
+      <button type="button" className="fp-btn fp-btn-light" onClick={() => setCambios(true)}>Pedir cambios</button>
+      <button type="button" className="fp-btn fp-btn-lima" onClick={() => window.confirm(`¿Aprobar ${n1(totalCr(s))} créditos para «${s.titulo}»? Se descuentan de este mes y la solicitud entra al tráfico.`) && act('aprobar', { solicitud_id: s.id }, 'Cotización aprobada: ya está en el tráfico.')}>Aprobar {n1(totalCr(s))} créditos</button>
+    </div>
+  );
+}
+
+function Desglose({ d, s, admin }) {
+  const vc = Number(d.valor_credito) || 100000;
+  const items = s.cotizacion || [];
+  return (
+    <div className="fp-desglose">
+      <table>
+        <thead><tr><th>Ítem</th><th className="n">Cant.</th><th className="n">Créditos</th></tr></thead>
+        <tbody>
+          {items.map((it, i) => <tr key={i}><td>{it.concepto}</td><td className="n">{n1(it.cantidad)}</td><td className="n">{n1(it.cantidad * it.creditos)}</td></tr>)}
+          {Number(s.horas) > 0 && <tr><td>Horas de rodaje del plan</td><td className="n">{n1(s.horas)} h</td><td className="n">—</td></tr>}
+        </tbody>
+        <tfoot><tr><td colSpan={2}>Total</td><td className="n">{n1(s.creditos)} cr.</td></tr></tfoot>
+      </table>
+      <small>Equivale a {pesos(Number(s.creditos) * vc)} antes de IVA · 1 crédito = {pesos(vc)}{admin ? '' : ''}</small>
+      {s.cotizacion_nota && <p>{s.cotizacion_nota}</p>}
+    </div>
+  );
+}
+
+function Aprobaciones({ d, rol, act, abrir }) {
+  const emp = Object.fromEntries(d.empresas.map((e) => [e.id, e]));
+  const per = Object.fromEntries(d.personas.map((p) => [p.id, p]));
+  const r = resumenMes(d, d.mes_actual);
+  const porAprobar = d.solicitudes.filter((s) => s.estado === 'por_aprobar').sort((a, b) => (a.cotizada_at || '').localeCompare(b.cotizada_at || ''));
+  const porCotizar = d.solicitudes.filter((s) => s.estado === 'recibida').sort((a, b) => a.numero - b.numero);
+  let quedan = r.disponibles;
+  return (
+    <section className="fp-sec">
+      <div className="fp-sec-h">
+        <div>
+          <h2>Por aprobar</h2>
+          <p className="fp-sub">{rol === 'admin' ? 'Cotiza cada solicitud en créditos y envíala. Cuando el cliente aprueba, se descuenta y entra al tráfico.' : 'Antes de empezar, OLOVER te envía los créditos de cada solicitud. Al aprobarla se descuentan del mes y entra al tráfico.'}</p>
+        </div>
+      </div>
+      {porAprobar.length > 0 && <h3 className="fp-h3 plano">Esperan aprobación · {porAprobar.length}</h3>}
+      <div className="fp-cotis">
+        {porAprobar.map((s) => {
+          const despues = quedan - totalCr(s); quedan = despues;
+          return (
+            <article key={s.id} className="fp-coti">
+              <header>
+                <span className="fp-num">#{s.numero}</span>
+                <button type="button" className="fp-coti-t" onClick={() => abrir(s.id)}>{s.titulo}</button>
+                <span className="fp-row-meta"><span className="fp-emp"><i style={{ background: emp[s.empresa_id]?.color }} />{emp[s.empresa_id]?.nombre}</span><span>{per[s.persona_id]?.nombre}</span>{s.cotizada_at && <span>Cotizada {fechaHora(s.cotizada_at)}</span>}</span>
+              </header>
+              <div className="fp-coti-b">
+                <Desglose d={d} s={s} admin={rol === 'admin'} />
+                <div className="fp-coti-total">
+                  <small>Total</small>
+                  <b>{n1(s.creditos)}<em> créditos</em></b>
+                  {s.bolsa === 'mes' && <small className={despues < 0 ? 'neg' : ''}>{despues < 0 ? `Superan los disponibles del mes por ${n1(-despues)}` : `Quedarían ${n1(despues)} disponibles en ${nombreMes(d.mes_actual, true)}`}</small>}
+                  {rol === 'gestion' && <AprobarBotones s={s} act={act} />}
+                  {rol === 'admin' && (
+                    <div className="fp-aprobar-btns">
+                      <button type="button" className="fp-btn fp-btn-light" onClick={() => abrir(s.id)}>Editar cotización</button>
+                      <button type="button" className="fp-btn fp-btn-light" onClick={() => window.confirm('¿Marcar como aprobada? Úsalo si el cliente aprobó por correo o en una reunión.') && act('aprobar', { solicitud_id: s.id }, 'Marcada como aprobada.')}>Marcar aprobada</button>
+                    </div>
+                  )}
+                  {rol === 'consulta' && <small>Quien coordina el plan la aprueba.</small>}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      {porCotizar.length > 0 && (
+        <>
+          <h3 className="fp-h3 plano">{rol === 'admin' ? 'Por cotizar' : 'OLOVER está cotizando'} · {porCotizar.length}</h3>
+          <ul className="fp-lista">
+            {porCotizar.map((s) => (
+              <li key={s.id} className="fp-row fp-row-pend">
+                <span className="fp-pos">#</span>
+                <button type="button" className="fp-row-main" onClick={() => abrir(s.id)}>
+                  <b>{s.titulo}</b>
+                  <span className="fp-row-meta"><span className="fp-emp"><i style={{ background: emp[s.empresa_id]?.color }} />{emp[s.empresa_id]?.nombre}</span><span>{per[s.persona_id]?.nombre}</span><span className="fp-num">#{s.numero} · pedida {fechaHora(s.created_at)}</span></span>
+                </button>
+                <Estado e={s.estado} />
+                {rol === 'admin' && <button type="button" className="fp-btn fp-btn-dark" onClick={() => abrir(s.id)}>Cotizar</button>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {!porAprobar.length && !porCotizar.length && <div className="fp-vacio">No hay cotizaciones pendientes.</div>}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- Cotizador interno (solo OLOVER)
+function Cotizador({ d, s, act }) {
+  const vc = Number(d.valor_credito) || 100000;
+  const cat = d.servicios.filter((x) => Number(x.creditos) > 0);
+  const inicial = () => {
+    if ((s.cotizacion || []).length) return s.cotizacion.map((it) => ({ ...it }));
+    const sv = cat.find((x) => x.concepto === s.servicio);
+    return sv ? [{ concepto: sv.concepto, cantidad: Number(s.cantidad) || 1, creditos: Number(sv.creditos), categoria: catDe(sv), manual: false }] : [{ concepto: '', cantidad: 1, creditos: 0, categoria: '', manual: false }];
+  };
+  const [items, setItems] = useState(inicial);
+  const [horas, setHoras] = useState(s.bolsa === 'rodaje' ? (s.horas || s.cantidad || '') : (s.horas || ''));
+  const [nota, setNota] = useState(s.cotizacion_nota || '');
+  useEffect(() => { setItems(inicial()); setNota(s.cotizacion_nota || ''); }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = Math.round(items.reduce((t, it) => t + (Number(it.cantidad) || 0) * (Number(it.creditos) || 0), 0) * 10) / 10;
+  const set = (i, p) => setItems(items.map((it, j) => (j === i ? { ...it, ...p } : it)));
+  const elegir = (i, v) => {
+    if (v === '__manual') { set(i, { manual: true, concepto: '', creditos: 0, categoria: '' }); return; }
+    const sv = cat.find((x) => x.concepto === v);
+    set(i, { manual: false, concepto: v, creditos: Number(sv?.creditos) || 0, categoria: sv ? catDe(sv) : '' });
+  };
+  const validos = items.filter((it) => it.concepto.trim());
+  return (
+    <div className="fp-admin fp-cotizador">
+      <h4>Cotización interna <small>· el cliente ve los ítems y los créditos</small></h4>
+      <div className="fp-cot-filas">
+        <div className="fp-cot-cab"><span>Ítem</span><span>Cant.</span><span>Cr. c/u</span><span>Subtotal</span><span /></div>
+        {items.map((it, i) => (
+          <div key={i} className="fp-cot-fila">
+            {it.manual
+              ? <input value={it.concepto} onChange={(e) => set(i, { concepto: e.target.value })} placeholder="Ítem manual" aria-label="Ítem manual" />
+              : (
+                <select value={it.concepto} onChange={(e) => elegir(i, e.target.value)} aria-label="Ítem del tarifario">
+                  <option value="">Elige del tarifario…</option>
+                  {CATS_TARIFARIO.map(([k, l]) => {
+                    const g = cat.filter((x) => catDe(x) === k);
+                    return g.length ? <optgroup key={k} label={l}>{g.map((x) => <option key={x.concepto} value={x.concepto}>{x.concepto} · {n1(x.creditos)} cr.</option>)}</optgroup> : null;
+                  })}
+                  <option value="__manual">Ítem manual…</option>
+                </select>
+              )}
+            <input type="number" min="0" step="0.5" value={it.cantidad} onChange={(e) => set(i, { cantidad: e.target.value })} aria-label="Cantidad" title="Cantidad" />
+            <input type="number" min="0" step="0.1" value={it.creditos} onChange={(e) => set(i, { creditos: e.target.value })} aria-label="Créditos por unidad" title="Créditos por unidad" />
+            <span className="fp-cot-sub"><b>{n1((Number(it.cantidad) || 0) * (Number(it.creditos) || 0))} cr.</b><small>{pesos((Number(it.cantidad) || 0) * (Number(it.creditos) || 0) * vc)}</small></span>
+            <button type="button" className="fp-x" aria-label="Quitar ítem" onClick={() => setItems(items.length > 1 ? items.filter((_, j) => j !== i) : [{ concepto: '', cantidad: 1, creditos: 0, categoria: '', manual: false }])}>×</button>
+          </div>
+        ))}
+      </div>
+      <button type="button" className="fp-btn fp-btn-light" style={{ alignSelf: 'flex-start' }} onClick={() => setItems([...items, { concepto: '', cantidad: 1, creditos: 0, categoria: '', manual: false }])}>+ Agregar ítem</button>
+      <div className="fp-form2">
+        {Number(d.rodaje_horas_mes) > 0 && <label className="fp-campo">Horas de rodaje del plan<input type="number" min="0" step="1" value={horas} onChange={(e) => setHoras(e.target.value)} /></label>}
+        <label className="fp-campo full">Nota para el cliente (opcional)<textarea rows={2} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Qué incluye, formatos, rondas…" /></label>
+      </div>
+      <div className="fp-cot-total"><span>Total</span><b>{n1(total)} créditos</b><small>{pesos(total * vc)} antes de IVA</small></div>
+      <div className="fp-acciones" style={{ marginTop: 0 }}>
+        {s.estado === 'por_aprobar' && <button type="button" className="fp-btn fp-btn-light" onClick={() => window.confirm('¿Marcar como aprobada? Úsalo si el cliente aprobó por correo o en una reunión.') && act('aprobar', { solicitud_id: s.id }, 'Marcada como aprobada.')}>Marcar aprobada</button>}
+        <button type="button" className="fp-btn fp-btn-dark" disabled={!validos.length && !(Number(horas) > 0)} onClick={() => act('cotizar', { solicitud_id: s.id, items: validos, horas, nota }, s.estado === 'por_aprobar' ? 'Cotización actualizada.' : 'Cotización enviada al cliente para aprobar.')}>{s.estado === 'por_aprobar' ? 'Actualizar cotización' : 'Enviar al cliente para aprobar'}</button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Tarifario (lo que vale cada cosa)
+function Tarifario({ d, admin, act }) {
+  const [q, setQ] = useState('');
+  const vc = Number(d.valor_credito) || 100000;
+  const norm = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const lista = d.servicios.filter((x) => !q || norm(`${x.concepto} ${x.descripcion}`).includes(norm(q)));
+  return (
+    <section className="fp-sec">
+      <div className="fp-sec-h">
+        <div><h2>Tarifario</h2><p className="fp-sub">A cuántos créditos equivale cada pieza. 1 crédito = {pesos(vc)} antes de IVA. Cada solicitud se cotiza antes de empezar.</p></div>
+        {admin && <button type="button" className="fp-btn fp-btn-light" onClick={() => window.confirm('Se reemplaza el tarifario de este fee con las tarifas en créditos del Hub (solo servicios digitales). ¿Seguir?') && act('tarifario', {}, 'Tarifario actualizado.')}>Actualizar desde Tarifas</button>}
+      </div>
+      <div className="fp-buscador" style={{ gridTemplateColumns: '1fr' }}>
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: «carrusel», «locución», «reel»…" aria-label="Buscar en el tarifario" />
+      </div>
+      <div className="fp-tarifas">
+        {CATS_TARIFARIO.map(([k, l]) => {
+          const g = lista.filter((x) => catDe(x) === k);
+          if (!g.length) return null;
+          return (
+            <div key={k || 'otros'} className="fp-panel">
+              <h3>{l}</h3>
+              <ul>
+                {g.map((x) => (
+                  <li key={x.concepto}>
+                    <span><b>{x.concepto}</b>{x.descripcion ? <small>{x.descripcion}</small> : null}</span>
+                    {x.tipo === 'rodaje' ? <em>Horas del plan</em> : x.tipo === 'copy' ? <em>Incluido</em> : <em><b>{n1(x.creditos)}</b> cr.<small>{pesos(Number(x.creditos) * vc)}</small></em>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+      {!lista.length && <div className="fp-vacio">No encontramos ese servicio. Pídelo igual: OLOVER lo cotiza.</div>}
     </section>
   );
 }

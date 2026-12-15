@@ -91,7 +91,7 @@ export default function Fees() {
                   <b>Plan {p.plan_nombre || p.nombre}</b>
                   <div className="fee-barra"><span className="fee-desc" style={{ width: `${Math.min(100, (r.usados / (r.total || 1)) * 100)}%` }} /></div>
                   <div className="fee-nums"><span><b>{num1(r.disponibles)}</b> disponibles en {nombreMes(mesHoy()).split(' ')[0]}</span><span>{num1(r.usados)} de {num1(r.total)} créditos · regalo {num1(g.disponibles)}</span></div>
-                  <small className="muted">{sol.filter((x) => !['entregada', 'cancelada'].includes(x.estado)).length} solicitudes activas{p.enlace_activo ? ' · el cliente tiene enlace' : ''}</small>
+                  <small className="muted">{sol.filter((x) => ['en_cola', 'produccion', 'revision', 'ajustes'].includes(x.estado)).length} en el tráfico · {sol.filter((x) => x.estado === 'recibida').length} por cotizar · {sol.filter((x) => x.estado === 'por_aprobar').length} por aprobar</small>
                 </Link>
               );
             })}
@@ -150,7 +150,7 @@ function Capacidad({ d, mensuales, recargar }) {
   const [v, setV] = useState(cap);
   const comp = mensuales.reduce((t, p) => t + Number(p.creditos_mes || 0), 0);
   const ids = new Set(mensuales.map((p) => p.id));
-  const usoMes = d.solicitudes.filter((s) => ids.has(s.paquete_id) && s.mes === mesHoy() && s.estado !== 'cancelada' && ['mes', 'regalo'].includes(s.bolsa))
+  const usoMes = d.solicitudes.filter((s) => ids.has(s.paquete_id) && s.mes === mesHoy() && !['cancelada', 'recibida', 'por_aprobar'].includes(s.estado) && ['mes', 'regalo'].includes(s.bolsa))
     .reduce((t, s) => t + Number(s.creditos || 0) + Number(s.creditos_extra || 0), 0);
   const pct = (x) => `${Math.round((x / cap) * 100)} %`;
   const guardar = async () => { const r = await supabase.from('credito_ajustes').update({ capacidad_creditos_mes: Math.max(1, Math.round(Number(v) || 0)) }).eq('id', 1); if (!r.error) { setEdita(false); recargar(); } };

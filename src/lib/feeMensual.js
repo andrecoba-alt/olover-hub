@@ -4,7 +4,8 @@
 // · Rodaje: horas al mes; las no usadas siguen disponibles hasta N meses (vence lo más viejo primero).
 
 export const ESTADOS = {
-  recibida: { label: 'Por confirmar', corto: 'Por confirmar' },
+  recibida: { label: 'Por cotizar', corto: 'Por cotizar' },
+  por_aprobar: { label: 'Por aprobar', corto: 'Por aprobar' },
   en_cola: { label: 'En cola', corto: 'En cola' },
   produccion: { label: 'En producción', corto: 'Producción' },
   revision: { label: 'Para revisión', corto: 'Revisión' },
@@ -12,14 +13,17 @@ export const ESTADOS = {
   entregada: { label: 'Entregada', corto: 'Entregada' },
   cancelada: { label: 'Cancelada', corto: 'Cancelada' },
 };
-export const ACTIVOS = ['recibida', 'en_cola', 'produccion', 'revision', 'ajustes'];
+// En el tráfico: ya aprobadas. Pendientes: OLOVER cotiza (recibida) o el cliente aprueba (por_aprobar).
+export const ACTIVOS = ['en_cola', 'produccion', 'revision', 'ajustes'];
+export const PENDIENTES = ['recibida', 'por_aprobar'];
+export const aprobada = (s) => s.estado !== 'cancelada' && !PENDIENTES.includes(s.estado);
 export const TIPOS = {
   diseno: { label: 'Diseño', color: '#007cdc' },
   animacion: { label: 'Animación', color: '#8fb31c' },
   video: { label: 'Video', color: '#3d7bd9' },
   rodaje: { label: 'Rodaje', color: '#1e5a78' },
   copy: { label: 'Copy', color: '#7a8a9e' },
-  otro: { label: 'Otro', color: '#9aa3b2' },
+  otro: { label: 'Locución y otros', color: '#9aa3b2' },
 };
 export const BOLSAS = { mes: 'Créditos del mes', regalo: 'Créditos de regalo', rodaje: 'Horas de rodaje', copy: 'Copy incluido' };
 
@@ -61,15 +65,18 @@ export function mesesPlan(d) {
 }
 
 export function resumenMes(d, mes) {
-  const del = d.solicitudes.filter((s) => s.mes === mes && s.estado !== 'cancelada');
+  // Los créditos se descuentan cuando el cliente aprueba la cotización (no al entregar)
+  const del = d.solicitudes.filter((s) => s.mes === mes && aprobada(s));
   const mesB = del.filter((s) => s.bolsa === 'mes');
   const total = Number(d.creditos_mes) || 0;
   const entregados = mesB.filter((s) => s.estado === 'entregada').reduce((t, s) => t + totalCr(s), 0);
-  const enCurso = mesB.filter((s) => ['en_cola', 'produccion', 'revision', 'ajustes'].includes(s.estado)).reduce((t, s) => t + totalCr(s), 0);
-  const porConfirmar = mesB.filter((s) => s.estado === 'recibida').reduce((t, s) => t + totalCr(s), 0);
-  const usados = entregados + enCurso + porConfirmar;
+  const enCurso = mesB.filter((s) => ACTIVOS.includes(s.estado)).reduce((t, s) => t + totalCr(s), 0);
+  const pend = d.solicitudes.filter((s) => s.estado === 'por_aprobar');
+  const usados = entregados + enCurso;
   return {
-    total, entregados, enCurso, porConfirmar, usados, disponibles: total - usados,
+    total, entregados, enCurso, usados, disponibles: total - usados,
+    porAprobar: pend.reduce((t, s) => t + totalCr(s), 0), cotizaciones: pend.length,
+    porCotizar: d.solicitudes.filter((s) => s.estado === 'recibida').length,
     regaloMes: del.filter((s) => s.bolsa === 'regalo').reduce((t, s) => t + totalCr(s), 0),
     copy: del.filter((s) => s.bolsa === 'copy').length,
     solicitudes: del.length,
@@ -78,7 +85,7 @@ export function resumenMes(d, mes) {
 
 export function regalo(d) {
   const total = Number(d.regalo_creditos) || 0;
-  const usados = d.solicitudes.filter((s) => s.bolsa === 'regalo' && s.estado !== 'cancelada').reduce((t, s) => t + totalCr(s), 0);
+  const usados = d.solicitudes.filter((s) => s.bolsa === 'regalo' && aprobada(s)).reduce((t, s) => t + totalCr(s), 0);
   const vence = d.inicio ? sumarMeses(`${d.inicio.slice(0, 7)}-01`, Number(d.regalo_meses) || 12) : null;
   const mesActual = resumenMes(d, d.mes_actual);
   const activo = d.regalo_activo_mes === d.mes_actual;
@@ -94,7 +101,7 @@ export function rodaje(d) {
   const vence = Number(d.rodaje_vence_meses) || 3;
   const meses = mesesPlan(d);
   const lotes = meses.map((m) => ({ mes: m, horas: H, queda: H, hasta: sumarMeses(m, vence - 1) }));
-  const usos = d.solicitudes.filter((s) => s.bolsa === 'rodaje' && s.estado !== 'cancelada')
+  const usos = d.solicitudes.filter((s) => s.bolsa === 'rodaje' && aprobada(s))
     .sort((a, b) => (a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : a.numero - b.numero));
   let sinCubrir = 0;
   usos.forEach((s) => {
@@ -129,3 +136,8 @@ export function diasEntrega(s) {
   if (!s.entregada_at || !s.created_at) return null;
   return (new Date(s.entregada_at) - new Date(s.created_at)) / 86400000;
 }
+
+// Categorías del tarifario del cliente (vienen de Tarifas en créditos)
+export const CATS_TARIFARIO = [['diseno', 'Diseño gráfico'], ['animacion', 'Animación'], ['edicion', 'Edición de video'], ['locucion', 'Locución'], ['rodaje', 'Rodaje'], ['copy', 'Copy y guiones'], ['', 'Otros']];
+export const catDe = (x) => x.categoria || ({ diseno: 'diseno', animacion: 'animacion', video: 'edicion', rodaje: 'rodaje', copy: 'copy' }[x.tipo] || '');
+export const pesos = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
