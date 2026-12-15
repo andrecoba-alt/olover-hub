@@ -11,9 +11,9 @@ import { nombreMes, regalo as regaloMensual, resumenMes } from '../lib/feeMensua
 
 // Planes de la propuesta 2027 (precio al mes sin IVA)
 const PLANES_2027 = {
-  Esencial: { creditos_mes: 200, rodaje_horas_mes: 20, regalo_creditos: 60, copy_incluido: true, precio_mes: 34000000 },
-  Crecimiento: { creditos_mes: 350, rodaje_horas_mes: 20, regalo_creditos: 120, copy_incluido: true, precio_mes: 49000000 },
-  Integral: { creditos_mes: 500, rodaje_horas_mes: 20, regalo_creditos: 200, copy_incluido: true, precio_mes: 64000000 },
+  Esencial: { creditos_mes: 200, rodaje_horas_mes: 20, regalo_creditos: 60, copy_incluido: true, precio_mes: 35300000 },
+  Crecimiento: { creditos_mes: 350, rodaje_horas_mes: 20, regalo_creditos: 120, copy_incluido: true, precio_mes: 50300000 },
+  Integral: { creditos_mes: 500, rodaje_horas_mes: 20, regalo_creditos: 200, copy_incluido: true, precio_mes: 65300000 },
 };
 const mesHoy = () => `${hoyBogota().slice(0, 7)}-01`;
 
