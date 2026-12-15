@@ -59,9 +59,8 @@ nav .cta:hover{color:var(--deep)}
 .hero .brand{position:absolute;top:84px;left:max(5vw,18px);display:block;color:#fff}
 .hero .brand svg{display:block;height:clamp(22px,2vw,28px);width:auto}
 .hero h1{font-weight:200;font-size:clamp(64px,9.4vw,138px);line-height:.9;letter-spacing:-.045em;margin-top:22px}
-.hero h1 span i{display:inline-block;font-style:normal;animation:ola 3.4s cubic-bezier(.45,0,.2,1) infinite;animation-delay:calc(var(--i) * 60ms);will-change:transform}
-@keyframes ola{0%,52%,100%{transform:none}14%{transform:translateY(-.16em) skewX(-10deg)}28%{transform:translateY(.04em) skewX(4deg)}40%{transform:translateY(-.02em)}}
-@media(prefers-reduced-motion:reduce){.hero h1 span i{animation:none}}
+.hero h1 span{filter:url(#distorsion)}
+@media(prefers-reduced-motion:reduce){.hero h1 span{filter:none}}
 .hero h1 span{display:block;font:600 clamp(36px,4.9vw,70px)/1.05 Sora,sans-serif;letter-spacing:-.02em;color:var(--lime);margin-top:10px;animation:blur 4.5s ease-in-out infinite}
 @keyframes blur{0%,100%{text-shadow:-7px 0 5px rgb(198 226 58/.55),7px 0 5px rgb(198 226 58/.55)}50%{text-shadow:-2px 0 2px rgb(198 226 58/.3),2px 0 2px rgb(198 226 58/.3)}}
 .hero .sub{font-size:clamp(18px,1.7vw,22px);line-height:1.45;color:#dbe4f3;margin-top:28px;max-width:36ch}
@@ -108,7 +107,8 @@ nav .cta:hover{color:var(--deep)}
   <div class="w">
     <div>
       <span class="brand" id="brand" aria-label="OLOVER"></span>
-      <h1>Ideas<span id="mov" aria-label="en movimiento">en movimiento</span></h1>
+      <h1>Ideas<span>en movimiento</span></h1>
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="distorsion" x="-4%" y="-30%" width="108%" height="160%"><feTurbulence type="fractalNoise" baseFrequency="0.004 0.018" numOctaves="1" seed="4" result="ruido"><animate attributeName="baseFrequency" dur="7s" values="0.004 0.018;0.007 0.03;0.004 0.018" repeatCount="indefinite"/></feTurbulence><feDisplacementMap in="SourceGraphic" in2="ruido" scale="0" xChannelSelector="R" yChannelSelector="G"><animate attributeName="scale" dur="7s" values="0;0;8;3;0;0" keyTimes="0;.3;.45;.55;.7;1" calcMode="spline" keySplines=".4 0 .2 1;.4 0 .2 1;.4 0 .2 1;.4 0 .2 1;.4 0 .2 1" repeatCount="indefinite"/></feDisplacementMap></filter></svg>
       <p class="sub">Creatividad, estrategia y producción que se mueven al ritmo de cada campaña.</p>
       <div class="ctas"><a href="#planes">Ver planes</a><a href="#servicios">Qué incluye</a></div>
       <div class="stats">
@@ -627,7 +627,6 @@ $('caps').innerHTML = svc.map((c,i)=>`<article class="capc rv"><div class="st ${
   $('wall').innerHTML = cols.map(c=>`<div class="col">${[...c,...c].map(tile).join('')}</div>`).join('')
     .replace(/id="hop"([\s\S]*?)href="#hop"/g, (m, mid) => (++k, `id="hop${k}"${mid}href="#hop${k}"`));
   $('brand').innerHTML = document.querySelector('nav svg').outerHTML;
-  $('mov').innerHTML = [...'en movimiento'].map((c, i) => `<i aria-hidden="true" style="--i:${i}">${c === ' ' ? '&nbsp;' : c}</i>`).join('');
   const nav = document.querySelector('nav'), hero = document.querySelector('.hero');
   new IntersectionObserver(([e]) => nav.classList.toggle('on', !e.isIntersecting), {rootMargin:'-60px 0px 0px 0px'}).observe(hero.querySelector('h1'));
 }
