@@ -116,7 +116,7 @@ nav .cta:hover{color:var(--deep)}
         <div><b>1 bolsa</b><span>de créditos para todos los formatos y compañías</span></div>
         <div><b>Rodaje</b><span>incluido en todos los planes</span></div>
         <div><b>Hasta 29 %</b><span>menos en tarifas 2027: bajamos precios en lugar de subirlos</span></div>
-        <div><b>Copy</b><span>e ideación incluidos desde el plan Crecimiento</span></div>
+        <div><b>Copy</b><span>e ideación incluidos en todos los planes</span></div>
       </div>
     </div>
     <div class="wall" id="wall" aria-hidden="true"></div>
@@ -609,7 +609,7 @@ const svc = [
    st:`<div class="m2"><svg viewBox="0 0 260 220"><rect x="24" y="22" width="212" height="120" rx="14" fill="#fff"/><path id="ez" d="M44 126 C 120 126, 140 38, 216 38" fill="none" stroke="#1b2541" stroke-width="2.5"/><line x1="44" y1="126" x2="112" y2="126" stroke="#007cdc" stroke-width="1.5"/><line x1="216" y1="38" x2="148" y2="38" stroke="#007cdc" stroke-width="1.5"/><circle cx="112" cy="126" r="4.5" fill="#007cdc"/><circle cx="148" cy="38" r="4.5" fill="#007cdc"/><line y1="32" y2="132" stroke="#c6e23a" stroke-width="2"><animate attributeName="x1" values="44;216;216;44" keyTimes="0;.45;.55;1" dur="3.6s" repeatCount="indefinite"/><animate attributeName="x2" values="44;216;216;44" keyTimes="0;.45;.55;1" dur="3.6s" repeatCount="indefinite"/></line><circle r="6" fill="#c6e23a" stroke="#1b2541" stroke-width="2"><animateMotion dur="3.6s" repeatCount="indefinite" keyPoints="0;1;1;0" keyTimes="0;.45;.55;1" calcMode="linear"><mpath href="#ez"/></animateMotion></circle><rect x="24" y="176" width="212" height="3" rx="1.5" fill="#dbe3ef"/><circle cy="177.5" r="11" fill="#c6e23a"><animate attributeName="cx" values="36;224;224;36" keyTimes="0;.45;.55;1" dur="3.6s" repeatCount="indefinite" calcMode="spline" keySplines=".7 0 .3 1;0 0 1 1;.7 0 .3 1"/></circle></svg></div>`},
   {t:'Producción y edición de video', s:['Preproducción e ideación: conceptos, tendencias y guion','Rodaje con acompañamiento creativo','Edición de video para redes y pauta','Testimonios y entrevistas','Cubrimiento de eventos','Video y voz generados con IA','Gestión administrativa de relacionamiento UGC'],
    st:`<div class="cam"><svg viewBox="0 0 200 150"><g transform="translate(100 75)"><g fill="none" stroke="#1b2541" stroke-width="3" stroke-linecap="round"><animateTransform attributeName="transform" type="scale" values="1.12;1.12;.92;1;1;1.12" keyTimes="0;.2;.45;.6;.9;1" dur="3.2s" repeatCount="indefinite"/><path d="M-62 -30 v-14 h14 M62 -30 v-14 h-14 M-62 30 v14 h14 M62 30 v14 h-14"/></g><circle r="6" fill="none" stroke="#007cdc" stroke-width="2"><animate attributeName="r" values="10;10;5;6;6;10" keyTimes="0;.2;.45;.6;.9;1" dur="3.2s" repeatCount="indefinite"/></circle><circle cx="-40" cy="-22" r="6" fill="#e5484d"><animate attributeName="opacity" values="1;1;.15;.15" keyTimes="0;.5;.5;1" dur="1.2s" repeatCount="indefinite"/></circle></g></svg></div>`},
-  {t:'Copywriting y contenido digital', s:['Copys para anuncios y contenido orgánico','Guiones para video','Elaboración de parrillas de contenido','Lectura de tendencias y formatos por plataforma','Recomendaciones de contenido por canal'], tag:'Planes Crecimiento e Integral',
+  {t:'Copywriting y contenido digital', s:['Copys para anuncios y contenido orgánico','Guiones para video','Elaboración de parrillas de contenido','Lectura de tendencias y formatos por plataforma','Recomendaciones de contenido por canal'], tag:'En todos los planes',
    st:`<div class="card c4"><span class="ln">Ideas que se mueven</span><span class="ln ln2">contigo, cada día.</span><div class="ph"></div><div class="ph s"></div></div>`},
 ];
 $('caps').innerHTML = svc.map((c,i)=>`<article class="capc rv"><div class="st ${'c'+(i+1)}" aria-hidden="true">${c.st}</div><span class="n">0${i+1}</span><h3>${c.t}</h3>${c.tag?`<span class="tag">${c.tag}</span>`:''}<ul>${c.s.map(x=>`<li>${x}</li>`).join('')}</ul></article>`).join('');
@@ -636,11 +636,11 @@ $('caps').innerHTML = svc.map((c,i)=>`<article class="capc rv"><div class="st ${
 /* Planes */
 const VC = 100000, HP = 450000, HORA = 550000, COPYV = 5000000;
 const plans = [
-  {n:'Esencial', ic:'c', d:'Diseño, video y motion cada mes', cred:200, h:12, copy:false, desc:0, bolsa:60,
+  {n:'Esencial', ic:'c', d:'Diseño, video y motion cada mes', cred:200, h:20, copy:true, desc:0, bolsa:60,
    bon:['Revisión semestral de contenidos: qué funcionó y qué probar']},
-  {n:'Crecimiento', ic:'t', hi:true, d:'Producción, copy e ideación', cred:350, h:24, copy:true, desc:0, bolsa:120,
+  {n:'Crecimiento', ic:'t', hi:true, d:'Producción, copy e ideación', cred:350, h:20, copy:true, desc:0, bolsa:120,
    bon:['Revisión trimestral de contenidos: qué funcionó y qué probar','Conversatorio Tendencias 2027 | Interpretación y comportamiento del consumidor']},
-  {n:'Integral', ic:'h', d:'Máxima capacidad del estudio', cred:500, h:36, copy:true, desc:0, bolsa:200,
+  {n:'Integral', ic:'h', d:'Máxima capacidad del estudio', cred:500, h:20, copy:true, desc:0, bolsa:200,
    bon:['Revisión trimestral de contenidos: qué funcionó y qué probar','Conversatorio Tendencias 2027 | Interpretación y comportamiento del consumidor']},
 ];
 const calc = p => {
