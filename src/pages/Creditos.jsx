@@ -14,11 +14,8 @@ export const AREAS = {
   audiovisual: { label: 'Audiovisual', agenda: 'proveedores' },
   externo: { label: 'Externo (no usa horas del equipo)', agenda: null },
 };
-export const CATEGORIAS = [
-  ['diseno', 'Diseño gráfico'], ['animacion', 'Animación'], ['edicion', 'Edición de video'], ['audiovisual', 'Producción audiovisual'],
-  ['locucion', 'Locución'], ['copy', 'Copy y guiones'], ['otros', 'Otros (viáticos y herramientas)'],
-];
-const categoriaDe = (sv) => sv.categoria || ({ diseno: 'diseno', animacion: 'animacion', audiovisual: 'audiovisual' }[sv.area] || 'otros');
+export { CATEGORIAS } from '../lib/categorias.js';
+import { CATEGORIAS, categoriaDe } from '../lib/categorias.js';
 // Capacidad de planta: diseño y animación. El rodaje es con audiovisuales externos y va en la bolsa de rodaje.
 const AREAS_EQUIPO = ['diseno', 'animacion'];
 const ESTADOS = [['borrador', 'Borrador'], ['activo', 'Activo'], ['terminado', 'Terminado']];

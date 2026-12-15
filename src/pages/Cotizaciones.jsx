@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase.js';
 import { useAuth } from '../auth/AuthGate.jsx';
 import { cop, fechaLarga, hoyBogota, totales } from '../lib/moneda.js';
 import DineroInput from '../components/DineroInput.jsx';
+import { CATEGORIAS, areaDeCategoria, categoriaDe } from '../lib/categorias.js';
 import { cargarLogo, cargarMarca, generarCotizacionPdf, nombreArchivoPdf, pdfBase64, pdfBlobUrl } from '../lib/cotizacionPdf.js';
 
 const ESTADOS = [
@@ -526,7 +527,8 @@ export function Tarifas() {
   const [cambios, setCambios] = useState({});
   const [ajustes, setAjustes] = useState(null);
   const [ajustesOriginal, setAjustesOriginal] = useState(null);
-  const [nuevo, setNuevo] = useState({ nombre: '', valor: '' });
+  const [nuevo, setNuevo] = useState({ nombre: '', valor: '', categoria: 'diseno' });
+  const [filtroCat, setFiltroCat] = useState('');
   const [buscar, setBuscar] = useState('');
   const [verInactivos, setVerInactivos] = useState(false);
   const [error, setError] = useState('');
@@ -554,9 +556,9 @@ export function Tarifas() {
     if (!(valor >= 0) || nuevo.valor === '') { setError('Escribe el valor en pesos (solo números).'); return; }
     setError('');
     const pos = Math.max(0, ...(filas || []).map((f) => f.posicion)) + 1;
-    const { error: e } = await supabase.from('servicios').insert({ nombre, valor: Math.round(valor), posicion: pos });
+    const { error: e } = await supabase.from('servicios').insert({ nombre, valor: Math.round(valor), posicion: pos, categoria: nuevo.categoria, area: areaDeCategoria(nuevo.categoria) });
     if (e) { setError(e.code === '23505' ? 'Ya existe un servicio con ese nombre.' : e.message); return; }
-    setNuevo({ nombre: '', valor: '' });
+    setNuevo({ nombre: '', valor: '', categoria: nuevo.categoria });
     setAviso('Servicio agregado a la base.');
     cargar();
   };
@@ -569,6 +571,7 @@ export function Tarifas() {
         if ('nombre' in p) { if (!p.nombre.trim()) throw new Error('Un servicio quedó sin nombre.'); parche.nombre = p.nombre.trim(); }
         if ('valor' in p) parche.valor = Math.round(Number(p.valor) || 0);
         if ('activo' in p) parche.activo = p.activo;
+        if ('categoria' in p) parche.categoria = p.categoria;
         const { error: e } = await supabase.from('servicios').update(parche).eq('id', id);
         if (e) throw new Error(e.code === '23505' ? 'Hay dos servicios con el mismo nombre.' : e.message);
       }
@@ -606,6 +609,7 @@ export function Tarifas() {
         <h3>Agregar un servicio</h3>
         <div className="row-agregar">
           <label className="field">Nombre<input value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} placeholder="Ej.: Animación 3D (minuto)" /></label>
+          <label className="field">Categoría<select value={nuevo.categoria} onChange={(e) => setNuevo({ ...nuevo, categoria: e.target.value })}>{CATEGORIAS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
           <label className="field">Valor (sin IVA)<DineroInput value={nuevo.valor} onChange={(v) => setNuevo({ ...nuevo, valor: v })} placeholder="0" /></label>
           <button type="button" className="btn btn-dark" onClick={agregar}>Agregar</button>
         </div>
@@ -637,19 +641,34 @@ export function Tarifas() {
           <input aria-label="Buscar servicio" placeholder="Buscar…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
           <label className="check"><input type="checkbox" checked={verInactivos} onChange={(e) => setVerInactivos(e.target.checked)} /> Ver desactivados</label>
         </div>
+        <div className="cat-filtros" role="group" aria-label="Categoría">
+          <button type="button" className={!filtroCat ? 'on' : ''} onClick={() => setFiltroCat('')}>Todas</button>
+          {CATEGORIAS.map(([k, l]) => {
+            const n = visibles.filter((f) => categoriaDe({ ...f, categoria: valorDe(f, 'categoria') }) === k).length;
+            return n ? <button key={k} type="button" className={filtroCat === k ? 'on' : ''} onClick={() => setFiltroCat(k)}>{l} <small>{n}</small></button> : null;
+          })}
+        </div>
         {filas === null && !error && <div className="empty">Cargando…</div>}
         {filas && (
           <div className="tabla-wrap">
             <table className="tabla items">
-              <thead><tr><th>Servicio</th><th className="num">Valor</th><th>Activo</th></tr></thead>
+              <thead><tr><th>Servicio</th><th>Categoría</th><th className="num">Valor</th><th>Activo</th></tr></thead>
               <tbody>
-                {visibles.map((f) => (
-                  <tr key={f.id} className={valorDe(f, 'activo') ? '' : 'apagada'}>
-                    <td><input aria-label="Nombre" value={valorDe(f, 'nombre')} onChange={(e) => editar(f.id, { nombre: e.target.value })} /></td>
-                    <td className="num"><DineroInput ariaLabel="Valor" value={valorDe(f, 'valor')} onChange={(v) => editar(f.id, { valor: v })} /></td>
-                    <td><input type="checkbox" aria-label="Activo" checked={valorDe(f, 'activo')} onChange={(e) => editar(f.id, { activo: e.target.checked })} /></td>
-                  </tr>
-                ))}
+                {CATEGORIAS.filter(([k]) => !filtroCat || k === filtroCat).flatMap(([cat, catLabel]) => {
+                  const deCat = visibles.filter((f) => categoriaDe({ ...f, categoria: valorDe(f, 'categoria') }) === cat);
+                  if (!deCat.length) return [];
+                  return [
+                    <tr key={'cat-' + cat} className="fila-categoria"><td colSpan={4}>{catLabel} <small>· {deCat.length}</small></td></tr>,
+                    ...deCat.map((f) => (
+                      <tr key={f.id} className={valorDe(f, 'activo') ? '' : 'apagada'}>
+                        <td><input aria-label="Nombre" value={valorDe(f, 'nombre')} onChange={(e) => editar(f.id, { nombre: e.target.value })} /></td>
+                        <td><select className="cat-select" aria-label={`Categoría de ${f.nombre}`} value={categoriaDe({ ...f, categoria: valorDe(f, 'categoria') })} onChange={(e) => editar(f.id, { categoria: e.target.value })}>{CATEGORIAS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></td>
+                        <td className="num"><DineroInput ariaLabel="Valor" value={valorDe(f, 'valor')} onChange={(v) => editar(f.id, { valor: v })} /></td>
+                        <td><input type="checkbox" aria-label="Activo" checked={valorDe(f, 'activo')} onChange={(e) => editar(f.id, { activo: e.target.checked })} /></td>
+                      </tr>
+                    )),
+                  ];
+                })}
               </tbody>
             </table>
           </div>

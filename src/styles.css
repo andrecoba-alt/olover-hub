@@ -642,3 +642,11 @@ button { cursor: pointer; }
 .fm-cap-nums small { color: #C9D3E6; font-size: 12.5px; }
 .fm-nuevo { margin-top: 14px; border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
 @media (max-width: 700px) { .fm-cap-nums { grid-template-columns: 1fr; } }
+
+/* Tarifas por categoría */
+.cat-filtros { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.cat-filtros button { border: 1px solid var(--line); background: #FFFFFF; border-radius: 99px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.cat-filtros button small { font-weight: 500; margin-left: 3px; }
+.cat-filtros button.on { background: var(--navy); color: #FFFFFF; border-color: var(--navy); }
+.cat-filtros button.on small { color: #C8CEE0; }
+.tabla td select.cat-select { min-height: 34px; padding: 0 8px; font-size: 12.5px; border: 1px solid #D9D9DE; border-radius: 8px; background: #FFFFFF; color: var(--muted); max-width: 210px; }
