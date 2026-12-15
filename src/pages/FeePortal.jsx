@@ -894,39 +894,55 @@ function Cotizador({ d, s, act }) {
 }
 
 // ---------------------------------------------------------------- Tarifario (lo que vale cada cosa)
+const CAT_ESTILO = {
+  diseno: { color: '#007cdc', tipo: 'diseno' }, animacion: { color: '#8fb31c', tipo: 'animacion' }, edicion: { color: '#3d7bd9', tipo: 'video' },
+  rodaje: { color: '#1e5a78', tipo: 'rodaje' }, copy: { color: '#7a8a9e', tipo: 'copy' }, '': { color: '#9aa3b2', tipo: 'otro' },
+};
+
 function Tarifario({ d, admin, act }) {
   const [q, setQ] = useState('');
+  const [cat, setCat] = useState('');
   const vc = Number(d.valor_credito) || 100000;
   const norm = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const lista = d.servicios.filter((x) => !q || norm(`${x.concepto} ${x.descripcion}`).includes(norm(q)));
+  const grupos = CATS_TARIFARIO.map(([k, l]) => [k, l, lista.filter((x) => catDe(x) === k)]).filter(([, , g]) => g.length);
   return (
     <section className="fp-sec">
-      <div className="fp-sec-h">
-        <div><h2>Tarifario</h2><p className="fp-sub">A cuántos créditos equivale cada pieza. 1 crédito = {pesos(vc)} antes de IVA. Cada solicitud se cotiza antes de empezar.</p></div>
-        {admin && <button type="button" className="fp-btn fp-btn-light" onClick={() => window.confirm('Se reemplaza el tarifario de este fee con las tarifas en créditos del Hub (solo servicios digitales). ¿Seguir?') && act('tarifario', {}, 'Tarifario actualizado.')}>Actualizar desde Tarifas</button>}
+      <div className="fp-tar-hero">
+        <img src="/olocoin-contorno.png" alt="" />
+        <div>
+          <span>Tarifario del plan</span>
+          <h2>1 crédito = {pesos(vc)}</h2>
+          <p>A cuántos créditos equivale cada pieza, antes de IVA. Cada solicitud se cotiza y se aprueba antes de empezar.</p>
+        </div>
+        {admin && <button type="button" className="fp-btn fp-btn-lima" onClick={() => window.confirm('Se reemplaza el tarifario de este fee con las tarifas en créditos del Hub (solo diseño, animación y edición). ¿Seguir?') && act('tarifario', {}, 'Tarifario actualizado.')}>Actualizar desde Tarifas</button>}
       </div>
-      <div className="fp-buscador" style={{ gridTemplateColumns: '1fr' }}>
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: «carrusel», «locución», «reel»…" aria-label="Buscar en el tarifario" />
+      <div className="fp-tar-barra">
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: «carrusel», «reel», «animación»…" aria-label="Buscar en el tarifario" />
+        <div className="fp-tar-cats" role="group" aria-label="Categoría">
+          <button type="button" className={!cat ? 'on' : ''} onClick={() => setCat('')}>Todo</button>
+          {grupos.map(([k, l, g]) => <button key={k || 'otros'} type="button" className={cat === k ? 'on' : ''} style={{ '--c': CAT_ESTILO[k]?.color }} onClick={() => setCat(k)}><i />{l} <small>{g.length}</small></button>)}
+        </div>
       </div>
-      <div className="fp-tarifas">
-        {CATS_TARIFARIO.map(([k, l]) => {
-          const g = lista.filter((x) => catDe(x) === k);
-          if (!g.length) return null;
-          return (
-            <div key={k || 'otros'} className="fp-panel">
-              <h3>{l}</h3>
-              <ul>
-                {g.map((x) => (
-                  <li key={x.concepto}>
-                    <span><b>{x.concepto}</b>{x.descripcion ? <small>{x.descripcion}</small> : null}</span>
-                    {x.tipo === 'rodaje' ? <em>Horas del plan</em> : x.tipo === 'copy' ? <em>Incluido</em> : <em><b>{n1(x.creditos)}</b> cr.<small>{pesos(Number(x.creditos) * vc)}</small></em>}
-                  </li>
-                ))}
-              </ul>
+      {grupos.filter(([k]) => !cat || k === cat).map(([k, l, g]) => {
+        const est = CAT_ESTILO[k] || CAT_ESTILO[''];
+        return (
+          <div key={k || 'otros'} className="fp-tar-grupo" style={{ '--c': est.color }}>
+            <h3><span className="fp-tar-ico"><IcoTipo tipo={est.tipo} /></span>{l}<small>{g.length} {g.length === 1 ? 'pieza' : 'piezas'}</small></h3>
+            <div className="fp-tar-grid">
+              {g.map((x) => (
+                <article key={x.concepto} className="fp-tar-card">
+                  <div className="fp-tar-txt"><b>{x.concepto}</b>{x.descripcion ? <small>{x.descripcion}</small> : null}</div>
+                  {x.tipo === 'rodaje' ? <span className="fp-tar-coin txt">Horas<br />del plan</span>
+                    : x.tipo === 'copy' ? <span className="fp-tar-coin txt">Incluido</span>
+                      : <span className="fp-tar-coin"><b>{n1(x.creditos)}</b><em>cr.</em></span>}
+                  {x.tipo !== 'rodaje' && x.tipo !== 'copy' && <span className="fp-tar-cop">{pesos(Number(x.creditos) * vc)}</span>}
+                </article>
+              ))}
             </div>
-          );
-        })}
-      </div>
+          </div>
+        );
+      })}
       {!lista.length && <div className="fp-vacio">No encontramos ese servicio. Pídelo igual: OLOVER lo cotiza.</div>}
     </section>
   );

@@ -2,7 +2,7 @@
 -- · Cuando llega una solicitud, OLOVER arma la cotización en créditos (ítems del tarifario o manuales) desde el Hub.
 -- · El cliente la aprueba o pide cambios desde su enlace de gestión.
 -- · Los créditos se descuentan al aprobar (no al entregar) y la solicitud entra al tráfico.
--- · Tarifario del cliente: solo servicios digitales de "Tarifas en créditos" (sin impresos, viáticos ni grabación por jornada).
+-- · Tarifario del cliente: solo diseño, animación y edición digitales de "Tarifas en créditos" (sin impresos, locuciones, viáticos ni grabación por jornada).
 -- Se puede ejecutar más de una vez.
 
 alter table public.fee_solicitudes
@@ -34,7 +34,7 @@ begin
          categoria, coalesce(s.descripcion, '')
     from servicios s
    where s.activo and s.en_paquetes and s.valor > 0
-     and s.categoria in ('diseno', 'animacion', 'edicion', 'locucion')
+     and s.categoria in ('diseno', 'animacion', 'edicion')
      and s.nombre !~* '(impres|cartilla|portada editorial|afiche|gran formato|vallas? impres)';
   get diagnostics n = row_count;
   if coalesce(v_rodaje, 0) > 0 then
@@ -307,19 +307,19 @@ begin
          cotizacion = '[{"concepto":"Adaptación formato animado","cantidad":6,"creditos":2.7,"categoria":"animacion","manual":false}]', creditos = 16.2,
          cotizacion_nota = 'Seis adaptaciones de la animación de Navidad: 9:16, 1:1 y 16:9 en dos duraciones.'
    where paquete_id = v_p and titulo = 'Adaptaciones animadas campaña Navidad' and estado = 'recibida';
-  if not exists (select 1 from fee_solicitudes where paquete_id = v_p and titulo = 'Video institucional con locución IA') then
+  if not exists (select 1 from fee_solicitudes where paquete_id = v_p and titulo = 'Video institucional para pantallas') then
     select id, empresa_id into v_per, v_emp from fee_personas where paquete_id = v_p and nombre = 'Natalia Vélez';
     select coalesce(max(numero), 0) + 1 into v_num from fee_solicitudes where paquete_id = v_p;
     insert into fee_solicitudes (paquete_id, numero, empresa_id, persona_id, area, titulo, detalle, servicio, tipo, creditos, bolsa, mes, estado, orden, fecha_deseada,
                                  cotizacion, cotizacion_nota, cotizada_at, created_at)
-    values (v_p, v_num, v_emp, v_per, 'Experiencia del cliente', 'Video institucional con locución IA', 'Video de 1 minuto para las pantallas de sedes, con locución con IA y dos versiones.',
-            'Edición de video básica', 'video', 10, 'mes', fee_mes_actual(), 'por_aprobar', 0, current_date + 12,
-            '[{"concepto":"Edición de video básica","cantidad":1,"creditos":5,"categoria":"edicion","manual":false},{"concepto":"Locución I.A (1 minuto)","cantidad":1,"creditos":1.8,"categoria":"locucion","manual":false},{"concepto":"Adaptación video grabado","cantidad":2,"creditos":1.6,"categoria":"edicion","manual":false}]',
-            'Incluye una ronda de ajustes en la locución.', now() - interval '1 hour', now() - interval '20 hours')
+    values (v_p, v_num, v_emp, v_per, 'Experiencia del cliente', 'Video institucional para pantallas', 'Video de 1 minuto para las pantallas de sedes, en dos versiones.',
+            'Edición de video básica', 'video', 8.2, 'mes', fee_mes_actual(), 'por_aprobar', 0, current_date + 12,
+            '[{"concepto":"Edición de video básica","cantidad":1,"creditos":5,"categoria":"edicion","manual":false},{"concepto":"Adaptación video grabado","cantidad":2,"creditos":1.6,"categoria":"edicion","manual":false}]',
+            'Incluye dos rondas de ajustes.', now() - interval '1 hour', now() - interval '20 hours')
     returning id into v_id;
     insert into fee_movimientos (paquete_id, solicitud_id, quien, lado, accion, detalle, created_at) values
       (v_p, v_id, 'Natalia Vélez', 'cliente', 'Solicitud creada', 'Por cotizar: OLOVER envía los créditos para aprobar', now() - interval '20 hours'),
-      (v_p, v_id, 'OLOVER · Andrea', 'olover', 'Cotización enviada', '3 ítems · espera aprobación', now() - interval '1 hour');
-    update fee_movimientos set creditos = 10 where solicitud_id = v_id and accion = 'Cotización enviada';
+      (v_p, v_id, 'OLOVER · Andrea', 'olover', 'Cotización enviada', '2 ítems · espera aprobación', now() - interval '1 hour');
+    update fee_movimientos set creditos = 8.2 where solicitud_id = v_id and accion = 'Cotización enviada';
   end if;
 end $$;
