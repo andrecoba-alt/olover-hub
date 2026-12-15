@@ -650,9 +650,9 @@ const calc = p => {
   return {lista, mes, sRod, sBol, save:sRod+sBol};
 };
 const GIFT = `<svg viewBox="0 0 34 34" aria-hidden="true" fill="none" stroke="#c6e23a" stroke-width="2" stroke-linejoin="round"><rect x="8" y="16" width="18" height="12" rx="2"/><path d="M17 16v12"/><g class="lid"><rect x="6" y="11" width="22" height="5" rx="1.5"/><path d="M17 11c-2-4.5-7-4.5-6.2-1.3.5 1.8 3.4 1.3 6.2 1.3zM17 11c2-4.5 7-4.5 6.2-1.3-.5 1.8-3.4 1.3-6.2 1.3z"/></g></svg>`;
-const ALC = [['reels',5.5],['posts',1.5],['adaptaciones de formato',0.4],['minutos de video con motion graphics',9]];
+const ALC = [['reels',5.5],['posts',1.5],['adaptaciones de formato',0.4],['videos editados',3.8]];
 // Paquete de cada plan (mismo orden que ALC). Adaptaciones = el doble de los posts.
-const MIX = { Esencial:[22,30,60,1], Crecimiento:[37,51,102,3], Integral:[53,71,142,5] };
+const MIX = { Esencial:[18,30,60,8], Crecimiento:[30,52,104,17], Integral:[43,71,142,26] };
 // Piezas extra con los créditos de regalo del año: misma proporción, adaptaciones al doble de posts, se completa con reels y posts
 const mixRegalo = (p) => {
   const m = MIX[p.n], f = p.bolsa / p.cred, c = ALC.map(a => a[1]);
