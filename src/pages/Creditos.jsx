@@ -229,8 +229,26 @@ function TarifasCreditos({ d, recargar }) {
   const hay = ajCambio || Object.keys(cambios).length > 0;
 
   const guardar = async () => {
-    setGuardando(true); setError('');
+    setError('');
+    // Antes de guardar nada: ningún nombre puede quedar repetido (incluye servicios desactivados)
+    const renombres = Object.entries(cambios).filter(([, p]) => 'nombre' in p).map(([id, p]) => [id, (p.nombre || '').trim()]);
+    if (renombres.some(([, n]) => !n)) { setError('Un servicio no puede quedar sin nombre.'); return; }
+    const finales = new Map(d.servicios.map((x) => [x.id, x.nombre.trim()]));
+    renombres.forEach(([id, n]) => finales.set(id, n));
+    for (const [id, n] of renombres) {
+      const otro = d.servicios.find((x) => x.id !== id && finales.get(x.id) === n);
+      if (otro) {
+        setError(`Ya existe un servicio llamado «${n}»${otro.activo ? '' : ' (está desactivado, por eso no lo ves en la lista)'}. Cambia el nombre de uno de los dos y vuelve a guardar. No se guardó ningún cambio.`);
+        return;
+      }
+    }
+    setGuardando(true);
     try {
+      // Si dos servicios intercambian nombres, primero se les pone un nombre temporal
+      for (const [id] of renombres) {
+        const { error: e } = await supabase.from('servicios').update({ nombre: `__cambio__${id}` }).eq('id', id);
+        if (e) throw e;
+      }
       if (ajCambio) {
         const { error: e } = await supabase.from('credito_ajustes').update({
           valor_credito: Math.max(1, Math.round(Number(aj.valor_credito) || 0)), horas_mes_persona: Number(aj.horas_mes_persona) || 120, alerta_capacidad: Number(aj.alerta_capacidad) || 0.85,
@@ -259,7 +277,10 @@ function TarifasCreditos({ d, recargar }) {
       setCambios({});
       setAviso('Guardado. Los paquetes que ya armaste conservan sus valores.');
       recargar();
-    } catch (e) { setError(e.message || String(e)); } finally { setGuardando(false); }
+    } catch (e) {
+      setError(e.code === '23505' ? 'Hay dos servicios con el mismo nombre. Revisa los nombres y vuelve a guardar.' : (e.message || String(e)));
+      recargar();
+    } finally { setGuardando(false); }
   };
 
   const visibles = d.servicios.filter((s) => s.activo && s.nombre.toLowerCase().includes(buscar.toLowerCase()));
