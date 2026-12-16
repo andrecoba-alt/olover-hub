@@ -257,8 +257,8 @@ export default function Cronograma() {
         cambiar({ tareas, horarios });
         const alm = P[g.personaId]?.almuerzo;
         const ojo = alm >= g.hora && alm < g.hora + g.horas ? ` Ojo: cruza el almuerzo de ${P[g.personaId].nombre}.` : '';
-        if (d.modo === 'nuevo') avisar(`Agendada para ${P[g.personaId]?.nombre}: ${diaCorto(g.fecha)}, ${hora12(g.hora)}.${ojo} Falta guardar.`);
-        else if (copia) avisar(`Copia creada para ${P[g.personaId]?.nombre}.${ojo} Falta guardar.`);
+        if (d.modo === 'nuevo') avisar(`Agendada para ${P[g.personaId]?.nombre}: ${diaCorto(g.fecha)}, ${hora12(g.hora)}.${ojo} Presiona Enter para guardar.`);
+        else if (copia) avisar(`Copia creada para ${P[g.personaId]?.nombre}.${ojo} Presiona Enter para guardar.`);
         else if (ojo) avisar(ojo.trim());
       }
     },
@@ -325,12 +325,12 @@ export default function Cronograma() {
     const fam = new Set(familiaIds(id));
     cambiar({ tareas: actual.tareas.map((t) => (fam.has(t.id) ? { ...t, eliminada_at: ahora } : t)) });
     setModal(null);
-    avisar('Enviada a la papelera. Falta guardar; también puedes deshacer.');
+    avisar('Enviada a la papelera. Presiona Enter para guardar; también puedes deshacer.');
   };
   const restaurar = (id) => {
     const fam = new Set(familiaIds(id));
     cambiar({ tareas: actual.tareas.map((t) => (fam.has(t.id) ? { ...t, eliminada_at: null } : t)) });
-    avisar('Tarea restaurada. Falta guardar.');
+    avisar('Tarea restaurada. Presiona Enter para guardar.');
   };
   const purgar = (id) => {
     const fam = new Set(familiaIds(id));
@@ -341,7 +341,7 @@ export default function Cronograma() {
     const titulo = rapida.trim(); if (!titulo) return;
     cambiar({ tareas: [...actual.tareas, { id: uid(), padre_id: null, agenda_id: agenda, cliente_id: null, titulo, estado: 'pendiente', prioridad: 'P2', instrucciones: '', links: [], entregable: '', recurrencia: null, entrega: null, solicitud_id: null, posicion: 0, eliminada_at: null, created_at: new Date().toISOString() }] });
     setRapida(''); setVerPapelera(false); setAbiertos((a) => ({ ...a, pendiente: true }));
-    avisar('Agregada a Pendiente. Falta guardar.');
+    avisar('Agregada a Pendiente. Presiona Enter para guardar.');
   };
 
   const guardarDesdeModal = ({ tarea, subs, horarios, idsAnteriores }) => {
@@ -372,6 +372,22 @@ export default function Cronograma() {
     const i = pasado.findIndex((x) => x.tareas === guardado.tareas && x.horarios === guardado.horarios);
     pendientes = i >= 0 ? pasado.length - i : Math.max(1, pasado.length);
   }
+  // Enter (o Cmd/Ctrl + S) guarda los cambios, siempre que no se esté escribiendo en un campo ni haya una ventana abierta.
+  useEffect(() => {
+    const tecla = (e) => {
+      const esEnter = e.key === 'Enter' && !e.shiftKey && !e.altKey;
+      const esS = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's';
+      if (!esEnter && !esS) return;
+      if (!sucio || modal || guardando || dragRef.current) return;
+      const el = e.target;
+      const escribiendo = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+      if (esEnter && escribiendo) return;
+      e.preventDefault();
+      guardar();
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  });
 
   if (error && !listo) return <div className="alert" role="alert">{error}</div>;
   if (!listo) return <div className="empty">Cargando el cronograma…</div>;
@@ -447,10 +463,10 @@ export default function Cronograma() {
         <div className="barra-guardar" role="region" aria-label="Cambios sin guardar">
           <span className="estado-dot" style={{ background: '#E8623A' }} />
           <b>{pendientes === 1 ? '1 cambio sin guardar' : `${pendientes} cambios sin guardar`}</b>
-          <small className="muted">{externos ? 'Alguien más hizo cambios: se cargan al guardar.' : 'Nada se guarda hasta que le des Guardar.'}</small>
+          <small className="muted">{externos ? 'Alguien más hizo cambios: se cargan al guardar.' : 'Presiona Enter o dale Guardar cambios.'}</small>
           <button type="button" className="btn-mini" onClick={deshacer} disabled={!pasado.length}>Deshacer</button>
           <button type="button" className="btn-mini" onClick={descartar}>Descartar</button>
-          <button type="button" className="btn btn-dark" onClick={() => guardar()} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar cambios'}</button>
+          <button type="button" className="btn btn-dark" onClick={() => guardar()} disabled={guardando}>{guardando ? 'Guardando…' : <>Guardar cambios <kbd className="tecla">Enter ↵</kbd></>}</button>
         </div>
       )}
 
