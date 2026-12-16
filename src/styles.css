@@ -670,3 +670,6 @@ button { cursor: pointer; }
 .equipos { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
 .chip-eq { border: 1px solid var(--line-2); background: #FFFFFF; border-radius: 99px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .chip-eq.on { background: #101523; color: #FFFFFF; border-color: #101523; }
+.tarea-txt small.pedido { color: var(--muted); font-weight: 500; }
+.responder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.responder small { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }

@@ -107,6 +107,7 @@ export default function Cronograma() {
     const m = Object.fromEntries(base.clientes.map((c, i) => [c.id, c.color || PAL[i % PAL.length]]));
     return (id) => (id && m[id]) || SIN_CLIENTE;
   }, [base]);
+  const primerNombre = (n) => (n ? n.trim().split(/\s+/)[0] : '');
   const nombreCliente = (id) => base?.clientes.find((c) => c.id === id)?.nombre || 'Sin cliente';
   const madreDe = (t) => (t && t.padre_id ? T[t.padre_id] : t);
   const viva = (t) => t && !t.eliminada_at && !(t.padre_id && T[t.padre_id]?.eliminada_at);
@@ -146,7 +147,7 @@ export default function Cronograma() {
       const atenuado = ghost && ghost.origen === h.id && !ghost.copia;
       out.push({
         key: h.id, id: h.id, tareaId: m.id, hora: h.hora, horas: h.horas,
-        titulo: t.padre_id ? `${t.titulo} · ${m.titulo}` : t.titulo, sub: nombreCliente(m.cliente_id) === 'Sin cliente' ? '' : nombreCliente(m.cliente_id),
+        titulo: t.padre_id ? `${t.titulo} · ${m.titulo}` : t.titulo, sub: [nombreCliente(m.cliente_id) === 'Sin cliente' ? '' : nombreCliente(m.cliente_id), primerNombre(m.pedido_por)].filter(Boolean).join(' · '),
         color: colorTarea(m.id), dot: EST[t.estado].dot, terminada: t.estado === 'terminada', revision: t.estado === 'revision',
         seleccionado: modal?.tareaId === m.id, atenuado,
       });
@@ -345,7 +346,7 @@ export default function Cronograma() {
             const hs = actual.horarios.filter((h) => fam.has(h.tarea_id));
             const ids = [...new Set([...hs.map((h) => h.persona_id), ...(t.recurrencia?.personas || [])])];
             return {
-              id: t.id, titulo: t.titulo, prioridad: t.prioridad, color: colorTarea(t.id),
+              id: t.id, titulo: t.titulo, prioridad: t.prioridad, color: colorTarea(t.id), pedido: t.pedido_por || '',
               seleccionada: modal?.tareaId === t.id,
               arrastre: t.estado !== 'terminada' && ((t.created_at && t.created_at.slice(0, 10) < lunesIso && t.created_at.slice(0, 10) < iso(lunesDe(desdeIso(hoy)))) || hs.some((h) => h.fecha < iso(lunesDe(desdeIso(hoy))))),
               personas: ids.map((x) => P[x]).filter(Boolean),

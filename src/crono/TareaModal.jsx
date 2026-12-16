@@ -148,6 +148,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
     // Si ya tenía horarios, los conserva; si no, queda en Pendiente.
     const separadas = todas.filter((s) => aparte.has(s.id)).map((s) => ({
       ...s, padre_id: null, origen_id: tarea2.id, posicion: 0, solicitud_id: null,
+      pedido_por: tarea2.pedido_por || null, pedido_email: tarea2.pedido_email || null, pedido_asunto: tarea2.pedido_asunto || null,
       titulo: `${s.titulo} · ${tarea2.titulo}`,
       estado: hs.some((h) => h.tarea_id === s.id) ? (s.estado === 'pendiente' ? 'asignada' : s.estado) : 'pendiente',
       prioridad: s.prioridad || tarea2.prioridad,
@@ -408,6 +409,32 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
         </div>
 
         <label className="field">Link entregable<input type="url" value={t.entregable || ''} onChange={(e) => setT({ entregable: e.target.value })} placeholder="https://…" /></label>
+
+        <div className="field"><span>Pedido por</span>
+          <div className="grid2">
+            <input aria-label="Nombre de quien pidió la tarea" value={t.pedido_por || ''} onChange={(e) => setT({ pedido_por: e.target.value })} placeholder="Nombre" />
+            <input type="email" aria-label="Correo de quien pidió la tarea" value={t.pedido_email || ''} onChange={(e) => setT({ pedido_email: e.target.value.trim() })} placeholder="correo@cliente.com" />
+          </div>
+          {(() => {
+            const link = (t.entregable || '').match(/https?:\/\/\S+/)?.[0];
+            const listo = link && t.pedido_email;
+            const nombre = (t.pedido_por || '').trim().split(/\s+/)[0];
+            const abrir = () => {
+              const asunto = t.pedido_asunto ? `Re: ${t.pedido_asunto}` : `Entrega: ${t.titulo}`;
+              const cuerpo = `Hola${nombre ? ` ${nombre}` : ''}, ¿cómo estás?\n\nTe compartimos ${t.titulo}:\n${link}\n\nQuedamos atentos a tus comentarios.\n\nUn abrazo,\nOLOVER Studio`;
+              const url = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(perfil?.email || '')}&to=${encodeURIComponent(t.pedido_email)}&cc=${encodeURIComponent('solicitudes@oloverstudio.com')}&su=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+              window.open(url, '_blank', 'noopener');
+            };
+            return (
+              <div className="responder">
+                <button type="button" className="btn-azul sm" disabled={!listo} onClick={abrir}>
+                  {nombre ? `Responder a ${nombre} con el link` : 'Responder con el link'}
+                </button>
+                <small className="muted">{!t.pedido_email ? 'Falta el correo de quien lo pidió.' : !link ? 'Pega el link del proyecto en «Link entregable» para poder responder.' : 'Se abre un correo listo en Gmail para que lo revises y lo envíes.'}</small>
+              </div>
+            );
+          })()}
+        </div>
 
         {error && <div className="alert" role="alert">{error}</div>}
 

@@ -84,6 +84,7 @@ function Tarjeta({ t, p }) {
           <span className="prio" style={{ background: PRIO[t.prioridad].bg, color: PRIO[t.prioridad].fg }}>{t.prioridad}</span>
           <span className="grow tarea-txt">
             <span>{t.titulo}</span>
+            {t.pedido && <small className="pedido">Pide: {t.pedido}</small>}
             {t.subs.length > 0 && <small>{t.subs.length} subtareas · {t.subsTerminadas} terminadas</small>}
           </span>
           {t.arrastre && <span className="arrastre" title="Viene de una semana anterior">↻</span>}
