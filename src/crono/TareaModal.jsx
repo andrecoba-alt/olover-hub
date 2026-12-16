@@ -90,7 +90,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
       const nuevosR = [];
       s.personas.forEach((pid) => fechas.forEach((fecha) => {
         const a = fecha === s.d1 ? ini : 8, b = fecha === s.d2 ? fin : 18;
-        ventana(a, b, per[pid]?.almuerzo ?? 13).forEach(([hora, n]) => nuevosR.push({ id: uid(), tarea_id: t.id, persona_id: pid, fecha, hora, horas: n }));
+        ventana(a, b, per[pid]?.almuerzo ?? 13).forEach(([hora, n]) => nuevosR.push({ id: uid(), tarea_id: s.origenTarea || t.id, persona_id: pid, fecha, hora, horas: n }));
       }));
       if (!nuevosR.length) return { error: 'Con esas horas no queda tiempo para agendar. Revisa la hora de inicio y la final.' };
       return { nuevos: nuevosR, recurrencia: null };
@@ -105,14 +105,26 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
     return { nuevos, recurrencia: null };
   };
 
+  // Al pasar a Rango en una tarea que ya está en la agenda, el inicio se toma del bloque donde se soltó:
+  // solo falta elegir la fecha y la hora final. Ese bloque se reemplaza por el rango completo.
+  const elegirTipo = (id) => {
+    if (id === 'rango' && !esNueva && !sc.d1 && d.horarios.length) {
+      const h0 = [...d.horarios].sort((a, b) => (a.fecha + String(a.hora).padStart(2, '0')).localeCompare(b.fecha + String(b.hora).padStart(2, '0')))[0];
+      setS({ tipo: id, aplicado: false, d1: h0.fecha, hora: h0.hora, d2: h0.fecha, horaFin: Math.min(18, h0.hora + h0.horas), personas: [h0.persona_id], origenRango: h0.id, origenTarea: h0.tarea_id });
+      return;
+    }
+    setS({ tipo: id, aplicado: false, ...(id !== 'rango' ? { origenRango: null, origenTarea: null } : {}) });
+  };
+  const sinOrigen = (hs, s2) => (s2.tipo === 'rango' && s2.origenRango ? hs.filter((h) => h.id !== s2.origenRango) : hs);
+
   const aplicar = () => {
     const g = generar(sc);
     if (g.error) { setError(g.error); return; }
     setD((x) => ({
       ...x,
       tarea: { ...x.tarea, estado: x.tarea.estado === 'pendiente' ? 'asignada' : x.tarea.estado, recurrencia: g.recurrencia ?? x.tarea.recurrencia },
-      horarios: [...x.horarios, ...g.nuevos],
-      sched: { ...x.sched, aplicado: true },
+      horarios: [...sinOrigen(x.horarios, x.sched), ...g.nuevos],
+      sched: { ...x.sched, aplicado: true, origenRango: null },
     }));
   };
 
@@ -126,7 +138,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
       const g = generar(sc);
       if (g.error) { setError(g.error); return; }
       if (g.recurrencia) tarea2.recurrencia = g.recurrencia;
-      hs = [...hs, ...g.nuevos];
+      hs = [...sinOrigen(hs, sc), ...g.nuevos];
     }
     if (tarea2.estado === 'pendiente' && (hs.some((h) => h.tarea_id === tarea2.id) || tarea2.recurrencia)) tarea2.estado = 'asignada';
     const aparte = new Set(separar);
@@ -217,7 +229,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
           <div className="field"><span>Tipo</span>
             <div className="opts3">
               {TIPOS.map(([id, label, hint]) => (
-                <button type="button" key={id} aria-pressed={sc.tipo === id} className={'opt' + (sc.tipo === id ? ' on naranja' : '')} onClick={() => setS({ tipo: id, aplicado: false })}>
+                <button type="button" key={id} aria-pressed={sc.tipo === id} className={'opt' + (sc.tipo === id ? ' on naranja' : '')} onClick={() => elegirTipo(id)}>
                   <b>{id === 'normal' && !esNueva ? 'Un horario' : label}</b><small>{hint}</small>
                 </button>
               ))}
@@ -284,7 +296,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
             </button>
           )}
           {!esNueva && sc.tipo !== 'rec' && (
-            <button type="button" className="btn-azul" onClick={aplicar}>{sc.tipo === 'rango' ? 'Agregar estos días a los horarios' : 'Agregar este horario'}</button>
+            <button type="button" className="btn-azul" onClick={aplicar}>{sc.tipo === 'rango' ? (sc.origenRango ? 'Extender el horario hasta la fecha final' : 'Agregar estos días a los horarios') : 'Agregar este horario'}</button>
           )}
 
           {!esNueva && (
