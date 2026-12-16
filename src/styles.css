@@ -241,7 +241,7 @@ button { cursor: pointer; }
 .festivo-txt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px; text-align: center; font-size: 12px; }
 .festivo-txt small { font-size: 11px; color: #45454D; }
 .almuerzo-franja { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(135deg, #E9E9ED 0, #E9E9ED 5px, #F7F7F9 5px, #F7F7F9 10px); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; color: #45454D; }
-.bloque { position: absolute; box-sizing: border-box; overflow: hidden; touch-action: none; text-align: left; border-radius: 8px; border: 2px solid transparent; color: var(--navy); padding: 4px 6px; display: flex; flex-direction: column; gap: 2px; cursor: grab; text-decoration: none; }
+.bloque { position: absolute; box-sizing: border-box; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; text-align: left; border-radius: 8px; border: 2px solid transparent; color: var(--navy); padding: 4px 6px; display: flex; flex-direction: column; gap: 2px; cursor: grab; text-decoration: none; }
 .bloque.virtual { cursor: pointer; }
 .bloque.evento { cursor: pointer; border: 1.5px dashed #A9A9B2 !important; color: #33333A; }
 .bloque.evento:hover { color: #101523; }

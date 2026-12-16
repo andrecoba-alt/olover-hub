@@ -33,8 +33,7 @@ export default function Panel(p) {
                           <div className="row-inline">
                             <button type="button" className={'tarea' + (t.seleccionada ? ' on' : '')} style={{ borderLeftColor: t.color }}
                               aria-label={`${t.prioridad} ${t.titulo}. Clic para editar, arrastra para agendar.`}
-                              onClick={p.drag.click(t.id)} onPointerDown={p.drag.down({ modo: 'nuevo', tareaId: t.id, horas: 2 })}
-                              onPointerMove={p.drag.move} onPointerUp={p.drag.up} onPointerCancel={p.drag.up}>
+                              onClick={p.drag.click(t.id)} onPointerDown={p.drag.down({ modo: 'nuevo', tareaId: t.id, horas: 2 })}>
                               <span className="prio" style={{ background: PRIO[t.prioridad].bg, color: PRIO[t.prioridad].fg }}>{t.prioridad}</span>
                               <span className="grow tarea-txt">
                                 <span>{t.titulo}</span>
@@ -53,8 +52,7 @@ export default function Panel(p) {
                             <div className="subs">
                               {t.subs.map((u) => (
                                 <button type="button" key={u.id} className="sub" aria-label={`${u.titulo} de ${t.titulo}. Arrastra para agendar.`}
-                                  onClick={p.drag.click(t.id)} onPointerDown={p.drag.down({ modo: 'nuevo', tareaId: u.id, horas: 2 })}
-                                  onPointerMove={p.drag.move} onPointerUp={p.drag.up} onPointerCancel={p.drag.up}>
+                                  onClick={p.drag.click(t.id)} onPointerDown={p.drag.down({ modo: 'nuevo', tareaId: u.id, horas: 2 })}>
                                   <span className="estado-dot" style={{ background: u.dot }} />
                                   <span className="grow">{u.titulo}</span>
                                   <small>{u.estadoLabel}{u.agendada ? ' · agendada' : ''}</small>

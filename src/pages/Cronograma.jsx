@@ -175,11 +175,12 @@ export default function Cronograma() {
       if (c) {
         const n = d.horas || 2;
         const hf = (y - c.top) / H;
-        const h = d.modo === 'mover' ? Math.round(hf - 0.5 - d.agarre) + 8 : Math.floor(hf) + 8;
+        // Al mover, el borde de arriba del bloque sigue al puntero (con el mismo punto de agarre) y se ajusta a la hora más cercana.
+        const h = d.modo === 'mover' ? Math.round((y - d.offset - c.top) / H) + 8 : Math.floor(hf) + 8;
         g = { personaId: c.personaId, fecha: c.fecha, hora: Math.max(8, Math.min(18 - n, h)), horas: n };
       }
     }
-    if (g) { const t = T[d.tareaId]; g.color = colorCliente(madreDe(t)?.cliente_id); g.origen = d.id; g.copia = d.modo === 'mover' && !!d.alt; }
+    if (g) { const t = T[d.tareaId]; g.color = colorCliente(madreDe(t)?.cliente_id); g.origen = d.id; g.copia = d.modo === 'mover' && !!d.alt; g.nombre = P[g.personaId]?.nombre || ''; }
     const o = ghostRef.current;
     const igual = (o && g && o.personaId === g.personaId && o.fecha === g.fecha && o.hora === g.hora && o.horas === g.horas && o.copia === g.copia) || (!o && !g);
     if (!igual) ponerGhost(g);
@@ -189,10 +190,10 @@ export default function Cronograma() {
   const arrancarAutoScroll = () => {
     const paso = () => {
       const d = dragRef.current; if (!d || !d.movio) return;
-      const borde = 90, alto = window.innerHeight;
+      const borde = 48, alto = window.innerHeight;
       let v = 0;
-      if (d.y < borde) v = -Math.ceil((borde - d.y) / 6);
-      else if (d.y > alto - borde) v = Math.ceil((d.y - (alto - borde)) / 6);
+      if (d.y < borde) v = -Math.min(14, Math.ceil((borde - d.y) / 3));
+      else if (d.y > alto - borde) v = Math.min(14, Math.ceil((d.y - (alto - borde)) / 3));
       if (v) window.scrollBy(0, v);
       if (v || d.sy !== window.scrollY) { d.sy = window.scrollY; calcularGhost(d); } // también si se usa la rueda del mouse
       requestAnimationFrame(paso);
@@ -208,12 +209,18 @@ export default function Cronograma() {
     down: (info) => (e) => {
       if (e.button !== undefined && e.button !== 0) return;
       e.stopPropagation();
+      e.preventDefault(); // evita seleccionar texto o que el navegador arrastre el botón por su cuenta
       const el = e.currentTarget;
-      try { el.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
       const col = el.closest ? el.closest('[data-col]') : null;
       const colTop = col ? col.getBoundingClientRect().top : 0;
-      const agarre = col ? Math.max(0, Math.floor((e.clientY - colTop) / H) - (info.hora - 8)) : 0;
-      dragRef.current = { ...info, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, movio: false, colTop, agarre };
+      const offset = e.clientY - el.getBoundingClientRect().top; // dónde se agarró el bloque
+      dragRef.current = { ...info, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, movio: false, colTop, offset, sy: window.scrollY };
+      // Se escucha en toda la ventana: así el arrastre nunca se queda pegado aunque el puntero salga del bloque.
+      const mover = (ev) => drag.move(ev);
+      const soltar = (ev) => { window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar); window.removeEventListener('pointercancel', soltar); drag.up(ev); };
+      window.addEventListener('pointermove', mover);
+      window.addEventListener('pointerup', soltar);
+      window.addEventListener('pointercancel', soltar);
     },
     move: (e) => {
       const d = dragRef.current; if (!d) return;

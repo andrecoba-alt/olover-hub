@@ -78,8 +78,7 @@ export default function Agenda({ persona, dias, hoy, H, bloquesDe, ghost, puedeA
                     <button key={b.key} type="button" className={'bloque' + (b.virtual ? ' virtual' : '')} style={estilo}
                       aria-label={`${b.titulo}, ${diaCorto(fecha)} ${hora12(b.hora)}, ${b.horas} h`}
                       onClick={drag.click(b.tareaId)}
-                      onPointerDown={b.virtual ? undefined : drag.down({ modo: 'mover', id: b.id, tareaId: b.tareaId, personaId: persona.id, fecha, hora: b.hora, horas: b.horas })}
-                      onPointerMove={drag.move} onPointerUp={drag.up} onPointerCancel={drag.up}>
+                      onPointerDown={b.virtual ? undefined : drag.down({ modo: 'mover', id: b.id, tareaId: b.tareaId, personaId: persona.id, fecha, hora: b.hora, horas: b.horas })}>
                       {contenido}
                       {!b.virtual && alto >= 22 && (
                         <span className="bloque-resize" aria-hidden="true"
@@ -90,7 +89,7 @@ export default function Agenda({ persona, dias, hoy, H, bloquesDe, ghost, puedeA
                 })}
                 {g && (
                   <div className="bloque fantasma" aria-hidden="true" style={{ top: (g.hora - 8) * H + 1, height: g.horas * H - 2, background: g.color }}>
-                    {g.copia ? 'Copia · ' : ''}{corta(g.hora)} · {g.horas} h
+                    {g.copia ? 'Copia · ' : ''}{g.nombre ? `${g.nombre} · ` : ''}{corta(g.hora)} · {g.horas} h
                   </div>
                 )}
               </div>
