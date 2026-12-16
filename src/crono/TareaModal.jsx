@@ -135,7 +135,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
     // Cada subtarea elegida pasa a ser una tarea propia (con el nombre de la tarea principal para no perder el contexto).
     // Si ya tenía horarios, los conserva; si no, queda en Pendiente.
     const separadas = todas.filter((s) => aparte.has(s.id)).map((s) => ({
-      ...s, padre_id: null, posicion: 0, solicitud_id: null,
+      ...s, padre_id: null, origen_id: tarea2.id, posicion: 0, solicitud_id: null,
       titulo: `${s.titulo} · ${tarea2.titulo}`,
       estado: hs.some((h) => h.tarea_id === s.id) ? (s.estado === 'pendiente' ? 'asignada' : s.estado) : 'pendiente',
       prioridad: s.prioridad || tarea2.prioridad,

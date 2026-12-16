@@ -28,40 +28,12 @@ export default function Panel(p) {
                   {s.grupos.map((g) => (
                     <div key={g.cliente} className="grupo">
                       <div className="grupo-head"><span className="sw" style={{ background: g.color }} /><span className="grow">{g.cliente}</span><small>{g.items.length}</small></div>
-                      {g.items.map((t) => (
-                        <div key={t.id} className="tarea-wrap">
-                          <div className="row-inline">
-                            <button type="button" className={'tarea' + (t.seleccionada ? ' on' : '')} style={{ borderLeftColor: t.color }}
-                              aria-label={`${t.prioridad} ${t.titulo}. Clic para editar, arrastra para agendar.`}
-                              onClick={p.drag.click(t.id)} onPointerDown={p.drag.down({ modo: 'nuevo', tareaId: t.id, horas: 2 })}>
-                              <span className="prio" style={{ background: PRIO[t.prioridad].bg, color: PRIO[t.prioridad].fg }}>{t.prioridad}</span>
-                              <span className="grow tarea-txt">
-                                <span>{t.titulo}</span>
-                                {t.subs.length > 0 && <small>{t.subs.length} subtareas · {t.subsTerminadas} terminadas</small>}
-                              </span>
-                              {t.arrastre && <span className="arrastre" title="Viene de una semana anterior">↻</span>}
-                              <span className="caritas">{t.personas.map((x) => <span key={x.id} style={{ background: x.color }}>{x.nombre[0]}</span>)}</span>
-                            </button>
-                            {t.subs.length > 0 && (
-                              <button type="button" className="sub-toggle" aria-expanded={t.subsAbiertas} aria-label="Ver subtareas" onClick={() => p.toggleSubs(t.id)}>
-                                <span style={{ transform: t.subsAbiertas ? 'rotate(180deg)' : 'none' }}>▾</span>
-                              </button>
-                            )}
-                          </div>
-                          {t.subsAbiertas && (
-                            <div className="subs">
-                              {t.subs.map((u) => (
-                                <button type="button" key={u.id} className="sub" aria-label={`${u.titulo} de ${t.titulo}. Arrastra para agendar.`}
-                                  onClick={p.drag.click(t.id)} onPointerDown={p.drag.down({ modo: 'nuevo', tareaId: u.id, horas: 2 })}>
-                                  <span className="estado-dot" style={{ background: u.dot }} />
-                                  <span className="grow">{u.titulo}</span>
-                                  <small>{u.estadoLabel}{u.agendada ? ' · agendada' : ''}</small>
-                                </button>
-                              ))}
-                            </div>
-                          )}
+                      {g.items.map((t) => (t.cabecera ? (
+                        <div key={t.id} className="familia">
+                          <div className="familia-head" style={{ borderLeftColor: t.color }}><span className="grow">{t.titulo}</span><small>{t.hijas.length}</small></div>
+                          <div className="familia-hijas">{t.hijas.map((h) => <Tarjeta key={h.id} t={h} p={p} />)}</div>
                         </div>
-                      ))}
+                      ) : <Tarjeta key={t.id} t={t} p={p} />))}
                     </div>
                   ))}
                 </div>
@@ -98,5 +70,44 @@ export default function Panel(p) {
         <button type="submit" className="btn-mas" aria-label="Agregar a Pendiente">+</button>
       </form>
     </aside>
+  );
+}
+
+// Una tarjeta del panel, con sus subtareas y, debajo, las tareas que salieron de ellas.
+function Tarjeta({ t, p }) {
+  return (
+    <div className="tarea-wrap">
+      <div className="row-inline">
+        <button type="button" className={'tarea' + (t.seleccionada ? ' on' : '')} style={{ borderLeftColor: t.color }}
+          aria-label={`${t.prioridad} ${t.titulo}. Clic para editar, arrastra para agendar.`}
+          onClick={p.drag.click(t.id)} onPointerDown={p.drag.down({ modo: 'nuevo', tareaId: t.id, horas: 2 })}>
+          <span className="prio" style={{ background: PRIO[t.prioridad].bg, color: PRIO[t.prioridad].fg }}>{t.prioridad}</span>
+          <span className="grow tarea-txt">
+            <span>{t.titulo}</span>
+            {t.subs.length > 0 && <small>{t.subs.length} subtareas · {t.subsTerminadas} terminadas</small>}
+          </span>
+          {t.arrastre && <span className="arrastre" title="Viene de una semana anterior">↻</span>}
+          <span className="caritas">{t.personas.map((x) => <span key={x.id} style={{ background: x.color }}>{x.nombre[0]}</span>)}</span>
+        </button>
+        {t.subs.length > 0 && (
+          <button type="button" className="sub-toggle" aria-expanded={t.subsAbiertas} aria-label="Ver subtareas" onClick={() => p.toggleSubs(t.id)}>
+            <span style={{ transform: t.subsAbiertas ? 'rotate(180deg)' : 'none' }}>▾</span>
+          </button>
+        )}
+      </div>
+      {t.subsAbiertas && (
+        <div className="subs">
+          {t.subs.map((u) => (
+            <button type="button" key={u.id} className="sub" aria-label={`${u.titulo} de ${t.titulo}. Arrastra para agendar.`}
+              onClick={p.drag.click(t.id)} onPointerDown={p.drag.down({ modo: 'nuevo', tareaId: u.id, horas: 2 })}>
+              <span className="estado-dot" style={{ background: u.dot }} />
+              <span className="grow">{u.titulo}</span>
+              <small>{u.estadoLabel}{u.agendada ? ' · agendada' : ''}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      {t.hijas?.length > 0 && <div className="familia-hijas">{t.hijas.map((h) => <Tarjeta key={h.id} t={h} p={p} />)}</div>}
+    </div>
   );
 }

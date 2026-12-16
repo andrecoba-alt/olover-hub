@@ -661,3 +661,7 @@ button { cursor: pointer; }
 .field .check-sub, .row-inline .check-sub { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; }
 .separar-subs small { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }
 @media (max-width: 640px) { .sub-fila { grid-template-columns: 18px minmax(0, 1fr) auto; } .sub-fila select { grid-column: 2 / -1; } }
+.familia { display: flex; flex-direction: column; gap: 6px; }
+.familia-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); border-left: 4px solid transparent; padding: 2px 0 2px 8px; }
+.familia-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.familia-hijas { display: flex; flex-direction: column; gap: 6px; margin-left: 14px; padding-left: 8px; border-left: 1.5px dashed #D9D9DE; }

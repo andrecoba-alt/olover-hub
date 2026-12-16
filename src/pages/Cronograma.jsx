@@ -121,7 +121,8 @@ export default function Cronograma() {
   const colorTarea = useMemo(() => {
     if (!actual) return () => SIN_CLIENTE;
     const Tm = Object.fromEntries(actual.tareas.map((t) => [t.id, t]));
-    const raiz = (id) => { const t = Tm[id]; return t && t.padre_id ? t.padre_id : id; };
+    // Subtareas y tareas que salieron de subtareas usan el color de su tarea principal.
+    const raiz = (id) => { const t = Tm[id]; return t ? (t.padre_id || (t.origen_id && Tm[t.origen_id] ? t.origen_id : id)) : id; };
     const enAgenda = new Set(personasAgenda.map((p) => p.id));
     const fechas = new Set(dias);
     const ids = new Set();
@@ -289,6 +290,25 @@ export default function Cronograma() {
     return actual.horarios.some((h) => fam.has(h.tarea_id) && P[h.persona_id]?.agenda_id === agenda) || (t.recurrencia?.personas || []).some((x) => P[x]?.agenda_id === agenda);
   };
   const lunesIso = iso(lunes);
+  // Agrupa las tareas que salieron de subtareas con su tarea de origen. Si la de origen está en la misma lista,
+  // van debajo de ella; si no, quedan juntas bajo una cabecera con el nombre de la tarea de origen.
+  const corto = (h) => { const o = T[h.origen_id]; const suf = o ? ` · ${o.titulo}` : ''; return suf && h.titulo.endsWith(suf) ? h.titulo.slice(0, -suf.length) : h.titulo; };
+  const agrupar = (lista) => {
+    const ids = new Set(lista.map((t) => t.id));
+    const hijasDe = {};
+    lista.forEach((t) => { if (t.origen_id && T[t.origen_id]) (hijasDe[t.origen_id] ||= []).push(t); });
+    const out = []; const hechas = new Set();
+    lista.forEach((t) => {
+      if (t.origen_id && T[t.origen_id]) {
+        if (ids.has(t.origen_id) || hechas.has(t.origen_id)) return;
+        hechas.add(t.origen_id);
+        out.push({ cabecera: true, origen: T[t.origen_id], hijas: hijasDe[t.origen_id] });
+        return;
+      }
+      out.push(hijasDe[t.id] ? { ...t, hijas: hijasDe[t.id] } : t);
+    });
+    return out;
+  };
   const secciones = useMemo(() => {
     if (!listo) return [];
     const q = busqueda.trim().toLowerCase();
@@ -311,7 +331,8 @@ export default function Cronograma() {
         ...e, abierto: !!abiertos[e.id], total: items.length,
         grupos: clientesOrden.map((cid) => ({
           cliente: cid ? nombreCliente(cid) : 'Sin cliente', color: colorCliente(cid),
-          items: items.filter((t) => (t.cliente_id || '') === cid).map((t) => {
+          items: agrupar(items.filter((t) => (t.cliente_id || '') === cid)).map(function mk(t) {
+            if (t.cabecera) return { id: 'o-' + t.origen.id, cabecera: true, titulo: t.origen.titulo, color: colorTarea(t.origen.id), hijas: t.hijas.map((h) => ({ ...mk(h), titulo: corto(h) })) };
             const subs = actual.tareas.filter((x) => x.padre_id === t.id && !x.eliminada_at).sort((a, b) => a.posicion - b.posicion);
             const fam = new Set([t.id, ...subs.map((s) => s.id)]);
             const hs = actual.horarios.filter((h) => fam.has(h.tarea_id));
@@ -324,6 +345,8 @@ export default function Cronograma() {
               subs: subs.map((s) => ({ id: s.id, titulo: s.titulo, dot: EST[s.estado].dot, estadoLabel: EST[s.estado].label, agendada: hs.some((h) => h.tarea_id === s.id) })),
               subsTerminadas: subs.filter((s) => s.estado === 'terminada').length,
               subsAbiertas: !!subsAbiertas[t.id],
+              // Tareas que salieron de las subtareas de esta: se muestran debajo, con el nombre corto.
+              hijas: (t.hijas || []).map((h) => ({ ...mk(h), titulo: corto(h) })),
             };
           }),
         })),
