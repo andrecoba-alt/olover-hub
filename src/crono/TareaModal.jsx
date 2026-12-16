@@ -38,6 +38,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
   });
   const [subNuevo, setSubNuevo] = useState('');
   const [subPersona, setSubPersona] = useState({}); // persona elegida para agendar cada subtarea
+  const [marcadas, setMarcadas] = useState([]); // subtareas elegidas para pasar a Pendientes como tareas propias
   const [linkNuevo, setLinkNuevo] = useState('');
   const [error, setError] = useState('');
 
@@ -105,8 +106,8 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
     }));
   };
 
-  const guardar = (e) => {
-    e?.preventDefault();
+  const guardar = (e, separar = []) => {
+    e?.preventDefault?.();
     if (!t.titulo.trim()) { setError('Escribe el nombre de la tarea.'); return; }
     let tarea2 = { ...t, titulo: t.titulo.trim() };
     let hs = d.horarios;
@@ -118,8 +119,21 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
       hs = [...hs, ...g.nuevos];
     }
     if (tarea2.estado === 'pendiente' && (hs.some((h) => h.tarea_id === tarea2.id) || tarea2.recurrencia)) tarea2.estado = 'asignada';
-    const subs = d.subs.map((s, i) => ({ ...s, titulo: s.titulo.trim() || `Parte ${i + 1}`, posicion: i, agenda_id: tarea2.agenda_id, cliente_id: tarea2.cliente_id }));
-    onGuardar({ tarea: tarea2, subs, horarios: hs, idsAnteriores: esNueva ? [] : [tarea.id, ...tareas.filter((x) => x.padre_id === tarea.id).map((x) => x.id)] });
+    const aparte = new Set(separar);
+    const todas = d.subs.map((s, i) => ({ ...s, titulo: s.titulo.trim() || `Parte ${i + 1}`, agenda_id: tarea2.agenda_id, cliente_id: tarea2.cliente_id }));
+    const subs = todas.filter((s) => !aparte.has(s.id)).map((s, i) => ({ ...s, posicion: i }));
+    // Cada subtarea elegida pasa a ser una tarea propia (con el nombre de la tarea principal para no perder el contexto).
+    // Si ya tenía horarios, los conserva; si no, queda en Pendiente.
+    const separadas = todas.filter((s) => aparte.has(s.id)).map((s) => ({
+      ...s, padre_id: null, posicion: 0, solicitud_id: null,
+      titulo: `${s.titulo} · ${tarea2.titulo}`,
+      estado: hs.some((h) => h.tarea_id === s.id) ? (s.estado === 'pendiente' ? 'asignada' : s.estado) : 'pendiente',
+      prioridad: s.prioridad || tarea2.prioridad,
+      instrucciones: s.instrucciones || tarea2.instrucciones || '',
+      links: s.links?.length ? s.links : (tarea2.links || []),
+      entrega: s.entrega || tarea2.entrega || null,
+    }));
+    onGuardar({ tarea: tarea2, subs, separadas, horarios: hs, idsAnteriores: esNueva ? [] : [tarea.id, ...tareas.filter((x) => x.padre_id === tarea.id).map((x) => x.id)] });
   };
 
   // Persona sugerida para una subtarea: la que ya la tiene agendada, la última elegida en «Asignar a» o la de la tarea completa.
@@ -304,7 +318,9 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
           {d.subs.map((s) => {
             const agendada = d.horarios.some((h) => h.tarea_id === s.id);
             return (
-              <div key={s.id} className="row-inline wrap">
+              <div key={s.id} className={'sub-fila' + (esNueva ? ' nueva' : '')}>
+                <input type="checkbox" className="check-sub" aria-label={`Pasar «${s.titulo}» a Pendientes`} title="Marcar para pasarla a Pendientes como tarea propia"
+                  checked={marcadas.includes(s.id)} onChange={(e) => setMarcadas((m) => (e.target.checked ? [...m, s.id] : m.filter((x) => x !== s.id)))} />
                 <input className="grow" aria-label="Nombre de la subtarea" value={s.titulo} onChange={(e) => setD((x) => ({ ...x, subs: x.subs.map((y) => (y.id === s.id ? { ...y, titulo: e.target.value } : y)) }))} />
                 <select aria-label="Estado de la subtarea" value={s.estado} onChange={(e) => setD((x) => ({ ...x, subs: x.subs.map((y) => (y.id === s.id ? { ...y, estado: e.target.value } : y)) }))}>
                   {ESTADOS.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
@@ -316,10 +332,21 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
                   </select>
                 )}
                 {!esNueva && <button type="button" className="btn-azul sm" onClick={() => agendarSub(s)}>{agendada ? 'Otro horario' : 'Agendar'}</button>}
-                <button type="button" className="btn-x" aria-label="Quitar subtarea" onClick={() => setD((x) => ({ ...x, subs: x.subs.filter((y) => y.id !== s.id), horarios: x.horarios.filter((h) => h.tarea_id !== s.id) }))}>×</button>
+                <button type="button" className="btn-x" aria-label="Quitar subtarea" onClick={() => { setMarcadas((m) => m.filter((x) => x !== s.id)); setD((x) => ({ ...x, subs: x.subs.filter((y) => y.id !== s.id), horarios: x.horarios.filter((h) => h.tarea_id !== s.id) })); }}>×</button>
               </div>
             );
           })}
+          {d.subs.length > 0 && (
+            <div className="separar-subs">
+              <button type="button" className="btn-mini" onClick={() => setMarcadas(marcadas.length === d.subs.length ? [] : d.subs.map((s) => s.id))}>
+                {marcadas.length === d.subs.length ? 'Quitar selección' : 'Marcar todas'}
+              </button>
+              <button type="button" className="btn-azul sm" disabled={!marcadas.length} onClick={() => guardar(null, marcadas)}>
+                {marcadas.length ? `Pasar ${marcadas.length === 1 ? '1 subtarea' : `${marcadas.length} subtareas`} a Pendientes` : 'Marca las subtareas para pasarlas a Pendientes'}
+              </button>
+              <small className="muted">Cada una queda como una tarjeta propia, para que ninguna se pase por alto.</small>
+            </div>
+          )}
           <div className="row-inline">
             <input className="grow" aria-label="Nueva subtarea" placeholder="Ej. Post 1, Video 2…" value={subNuevo} onChange={(e) => setSubNuevo(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('btn-sub')?.click(); } }} />

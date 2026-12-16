@@ -344,18 +344,19 @@ export default function Cronograma() {
     avisar('Agregada a Pendiente. Presiona Enter para guardar.');
   };
 
-  const guardarDesdeModal = ({ tarea, subs, horarios, idsAnteriores }) => {
+  const guardarDesdeModal = ({ tarea, subs, separadas = [], horarios, idsAnteriores }) => {
     const viejos = new Set([...idsAnteriores, tarea.id, ...subs.map((s) => s.id)]);
     const tareaFinal = { ...tarea, created_at: tarea.created_at || new Date().toISOString() };
     const siguiente = {
-      tareas: [...actual.tareas.filter((t) => !viejos.has(t.id)), tareaFinal, ...subs.map((s) => ({ ...s, created_at: s.created_at || new Date().toISOString() }))],
+      tareas: [...actual.tareas.filter((t) => !viejos.has(t.id)), tareaFinal, ...subs.map((s) => ({ ...s, created_at: s.created_at || new Date().toISOString() })),
+        ...separadas.map((s) => ({ ...s, created_at: s.created_at || new Date().toISOString() }))],
       horarios: [...actual.horarios.filter((h) => !viejos.has(h.tarea_id)), ...horarios],
     };
     setPasado((p) => [...p, actual].slice(-MAX_HISTORIAL)); setFuturo([]);
     setActual(siguiente);
     setModal(null);
-    setAbiertos((a) => ({ ...a, [tareaFinal.estado]: true }));
-    guardar(siguiente, 'Tarea guardada.');
+    setAbiertos((a) => ({ ...a, [tareaFinal.estado]: true, ...(separadas.length ? { pendiente: true } : {}) }));
+    guardar(siguiente, separadas.length ? `${separadas.length === 1 ? '1 subtarea pasó' : `${separadas.length} subtareas pasaron`} a Pendientes como tarjetas propias.` : 'Tarea guardada.');
   };
 
   const cambiarAlmuerzo = async (persona, hora) => {
