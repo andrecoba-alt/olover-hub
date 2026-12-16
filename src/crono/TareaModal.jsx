@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthGate.jsx';
 import { supabase } from '../lib/supabase.js';
-import { DIAS, ESTADOS, PRIO, diasHabiles, tramos, uid } from './util.js';
+import { DIAS, ESTADOS, PRIO, diasHabiles, tramos, uid, ventana } from './util.js';
 import { ahoraBogota, diaCorto, esHabil, festivo, hora12, primerHueco } from '../lib/fechas.js';
 
 const TIPOS = [
@@ -23,7 +23,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
       return {
         tarea: { id: uid(), padre_id: null, agenda_id: agendaId, cliente_id: null, titulo: '', estado: 'pendiente', prioridad: 'P2', instrucciones: '', links: [], entregable: '', recurrencia: null, entrega: null, solicitud_id: null, posicion: 0, eliminada_at: null },
         subs: [], horarios: [],
-        sched: { tipo: 'normal', personas: personaPorDefecto ? [personaPorDefecto] : [], d1: esHabil(hoy) ? hoy : '', d2: '', hora: 8, horas: 2, dias: [] },
+        sched: { tipo: 'normal', personas: personaPorDefecto ? [personaPorDefecto] : [], d1: esHabil(hoy) ? hoy : '', d2: '', hora: 8, horas: 2, horaFin: 18, dias: [] },
       };
     }
     const subs = tareas.filter((t) => t.padre_id === tarea.id).sort((a, b) => a.posicion - b.posicion).map((t) => ({ ...t }));
@@ -33,7 +33,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
       tarea: { ...tarea, links: tarea.links || [] }, subs,
       horarios: horarios.filter((h) => fam.has(h.tarea_id)).map((h) => ({ ...h })),
       sched: rec ? { tipo: 'rec', personas: rec.personas || [], d1: rec.desde || '', d2: '', hora: rec.hora, horas: rec.horas, dias: rec.dias || [] }
-        : { tipo: 'normal', personas: [], d1: '', d2: '', hora: 8, horas: 2, dias: [] },
+        : { tipo: 'normal', personas: [], d1: '', d2: '', hora: 8, horas: 2, horaFin: 18, dias: [] },
     };
   });
   const [subNuevo, setSubNuevo] = useState('');
@@ -73,7 +73,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
   const generar = (s) => {
     if (!s.personas.length) return { error: 'Elige al menos una persona en «Asignar a».' };
     const horas = Number(s.horas);
-    if (horas > 0 && Number(s.hora) + horas > 18) return { error: 'Pasa de las 6:00 PM. Ajusta la hora o la duración.' };
+    if (s.tipo !== 'rango' && horas > 0 && Number(s.hora) + horas > 18) return { error: 'Pasa de las 6:00 PM. Ajusta la hora o la duración.' };
     if (s.tipo === 'rec') {
       if (!s.dias.length) return { error: 'Elige los días en que se repite.' };
       return { recurrencia: { dias: [...s.dias].sort(), hora: Number(s.hora), horas, personas: [...s.personas], desde: s.d1 || ahoraBogota().fecha }, nuevos: [] };
@@ -82,8 +82,18 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
     let fechas;
     if (s.tipo === 'rango') {
       if (!s.d2 || s.d2 < s.d1) return { error: 'La fecha fin debe ser igual o posterior a la de inicio.' };
+      const ini = Number(s.hora), fin = Number(s.horaFin ?? 18);
+      if (s.d2 === s.d1 && fin <= ini) return { error: 'La hora final debe ser después de la hora de inicio.' };
       fechas = diasHabiles(s.d1, s.d2);
       if (!fechas.length) return { error: 'En ese rango no hay días hábiles.' };
+      // Rango continuo: el primer día desde la hora de inicio, los del medio completos y el último hasta la hora final.
+      const nuevosR = [];
+      s.personas.forEach((pid) => fechas.forEach((fecha) => {
+        const a = fecha === s.d1 ? ini : 8, b = fecha === s.d2 ? fin : 18;
+        ventana(a, b, per[pid]?.almuerzo ?? 13).forEach(([hora, n]) => nuevosR.push({ id: uid(), tarea_id: t.id, persona_id: pid, fecha, hora, horas: n }));
+      }));
+      if (!nuevosR.length) return { error: 'Con esas horas no queda tiempo para agendar. Revisa la hora de inicio y la final.' };
+      return { nuevos: nuevosR, recurrencia: null };
     } else {
       if (festivo(s.d1)) return { error: `El ${diaCorto(s.d1)} es festivo (${festivo(s.d1)}).` };
       if (!esHabil(s.d1)) return { error: 'Elige un día entre lunes y viernes.' };
@@ -160,7 +170,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
   const nDias = sc.tipo === 'rango' ? diasHabiles(sc.d1, sc.d2).length : 0;
   const durTxt = Number(sc.horas) === 0 ? 'jornada completa (8 a 6, menos el almuerzo de cada persona)' : `${sc.horas} h desde las ${hora12(Number(sc.hora))}`;
   const pista = sc.tipo === 'rango'
-    ? (nDias ? `Se agenda en ${nDias} ${nDias === 1 ? 'día hábil' : 'días hábiles'}, sin fines de semana ni festivos: ${durTxt} cada día.` : 'Elige fecha de inicio y fecha fin. Se saltan fines de semana y festivos.')
+    ? (nDias && sc.d1 && sc.d2 ? `Desde el ${diaCorto(sc.d1)} a las ${hora12(Number(sc.hora))} hasta el ${diaCorto(sc.d2)} a las ${hora12(Number(sc.horaFin ?? 18))}: ${nDias} ${nDias === 1 ? 'día hábil' : 'días hábiles'}, sin fines de semana, festivos ni almuerzo. Los días del medio van completos.` : 'Elige fecha y hora de inicio, y fecha y hora final. Se saltan fines de semana, festivos y el almuerzo.')
     : sc.tipo === 'rec' ? `Se repite cada semana los días elegidos: ${durTxt}.${esNueva ? '' : ' Se aplica al guardar.'}`
       : `Un solo día: ${durTxt}. Para tareas de varios días usa Rango.`;
   const color = colorDe(t.padre_id || t.id);
@@ -238,14 +248,28 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
           )}
           <div className="grid4">
             <label className="field">{sc.tipo === 'rec' ? 'Desde' : sc.tipo === 'rango' ? 'Fecha inicio' : 'Día'}<input type="date" value={sc.d1} onChange={(e) => setS({ d1: e.target.value, aplicado: false })} /></label>
+            {sc.tipo === 'rango' && (
+              <label className="field">Hora de inicio
+                <select value={sc.hora} onChange={(e) => setS({ hora: Number(e.target.value), aplicado: false })}>
+                  {Array.from({ length: 10 }, (_, i) => 8 + i).map((h) => <option key={h} value={h}>{hora12(h)}</option>)}
+                </select>
+              </label>
+            )}
             {sc.tipo === 'rango' && <label className="field">Fecha fin<input type="date" value={sc.d2} onChange={(e) => setS({ d2: e.target.value, aplicado: false })} /></label>}
-            <label className="field">{sc.tipo === 'rango' ? 'Cada día' : 'Duración'}
+            {sc.tipo === 'rango' && (
+              <label className="field">Hora final
+                <select value={sc.horaFin ?? 18} onChange={(e) => setS({ horaFin: Number(e.target.value), aplicado: false })}>
+                  {Array.from({ length: 10 }, (_, i) => 9 + i).map((h) => <option key={h} value={h}>{hora12(h)}</option>)}
+                </select>
+              </label>
+            )}
+            {sc.tipo !== 'rango' && <label className="field">Duración
               <select value={sc.horas} onChange={(e) => setS({ horas: Number(e.target.value), aplicado: false })}>
                 <option value={0}>Día completo</option>
                 {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n} h</option>)}
               </select>
-            </label>
-            {Number(sc.horas) > 0 && (
+            </label>}
+            {sc.tipo !== 'rango' && Number(sc.horas) > 0 && (
               <label className="field">Hora de inicio
                 <select value={sc.hora} onChange={(e) => setS({ hora: Number(e.target.value), aplicado: false })}>
                   {Array.from({ length: 10 }, (_, i) => 8 + i).map((h) => <option key={h} value={h}>{hora12(h)}</option>)}

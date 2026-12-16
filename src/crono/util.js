@@ -44,6 +44,13 @@ export function tramos(hora, horas, almuerzo) {
   return out;
 }
 
+// Bloques de un día entre una hora de inicio y una de fin, saltando la hora de almuerzo.
+export function ventana(ini, fin, almuerzo) {
+  if (fin <= ini) return [];
+  if (almuerzo >= ini && almuerzo < fin) return [[ini, almuerzo - ini], [almuerzo + 1, fin - almuerzo - 1]].filter(([, n]) => n > 0);
+  return [[ini, fin - ini]];
+}
+
 // Reparte en columnas los bloques que se cruzan en el mismo día.
 export function carriles(bloques) {
   const arr = [...bloques].sort((a, b) => a.hora - b.hora || b.horas - a.horas);
