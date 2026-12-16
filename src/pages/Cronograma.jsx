@@ -161,6 +161,49 @@ export default function Cronograma() {
     const [personaId, fecha] = el.dataset.col.split('|');
     return { personaId, fecha, top: el.getBoundingClientRect().top };
   };
+  // Recalcula el bloque fantasma con la última posición del puntero (también al hacer scroll automático).
+  const calcularGhost = (d) => {
+    const x = d.x, y = d.y;
+    let g = null;
+    if (d.modo === 'alargar') {
+      const col = document.querySelector(`[data-col="${d.personaId}|${d.fecha}"]`);
+      const top = col ? col.getBoundingClientRect().top : d.colTop;
+      const n = Math.max(1, Math.min(18 - d.hora, Math.ceil((y - top) / H) + 8 - d.hora));
+      g = { personaId: d.personaId, fecha: d.fecha, hora: d.hora, horas: n };
+    } else {
+      const c = buscarColumna(x, y);
+      if (c) {
+        const n = d.horas || 2;
+        const hf = (y - c.top) / H;
+        const h = d.modo === 'mover' ? Math.round(hf - 0.5 - d.agarre) + 8 : Math.floor(hf) + 8;
+        g = { personaId: c.personaId, fecha: c.fecha, hora: Math.max(8, Math.min(18 - n, h)), horas: n };
+      }
+    }
+    if (g) { const t = T[d.tareaId]; g.color = colorCliente(madreDe(t)?.cliente_id); g.origen = d.id; g.copia = d.modo === 'mover' && !!d.alt; }
+    const o = ghostRef.current;
+    const igual = (o && g && o.personaId === g.personaId && o.fecha === g.fecha && o.hora === g.hora && o.horas === g.horas && o.copia === g.copia) || (!o && !g);
+    if (!igual) ponerGhost(g);
+  };
+  // Mientras se arrastra, si el puntero está cerca del borde de arriba o de abajo de la pantalla, la página se desplaza sola
+  // para poder llevar el bloque a la agenda de otra persona aunque no se vea.
+  const arrancarAutoScroll = () => {
+    const paso = () => {
+      const d = dragRef.current; if (!d || !d.movio) return;
+      const borde = 90, alto = window.innerHeight;
+      let v = 0;
+      if (d.y < borde) v = -Math.ceil((borde - d.y) / 6);
+      else if (d.y > alto - borde) v = Math.ceil((d.y - (alto - borde)) / 6);
+      if (v) window.scrollBy(0, v);
+      if (v || d.sy !== window.scrollY) { d.sy = window.scrollY; calcularGhost(d); } // también si se usa la rueda del mouse
+      requestAnimationFrame(paso);
+    };
+    requestAnimationFrame(paso);
+  };
+  useEffect(() => {
+    const esc = (e) => { if (e.key === 'Escape' && dragRef.current) { dragRef.current = null; ponerGhost(null); } };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, []);
   const drag = {
     down: (info) => (e) => {
       if (e.button !== undefined && e.button !== 0) return;
@@ -170,29 +213,14 @@ export default function Cronograma() {
       const col = el.closest ? el.closest('[data-col]') : null;
       const colTop = col ? col.getBoundingClientRect().top : 0;
       const agarre = col ? Math.max(0, Math.floor((e.clientY - colTop) / H) - (info.hora - 8)) : 0;
-      dragRef.current = { ...info, x0: e.clientX, y0: e.clientY, movio: false, colTop, agarre };
+      dragRef.current = { ...info, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, movio: false, colTop, agarre };
     },
     move: (e) => {
       const d = dragRef.current; if (!d) return;
+      d.x = e.clientX; d.y = e.clientY; d.alt = e.altKey;
       if (!d.movio && Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) < 6) return;
-      d.movio = true;
-      let g = null;
-      if (d.modo === 'alargar') {
-        const n = Math.max(1, Math.min(18 - d.hora, Math.ceil((e.clientY - d.colTop) / H) + 8 - d.hora));
-        g = { personaId: d.personaId, fecha: d.fecha, hora: d.hora, horas: n };
-      } else {
-        const c = buscarColumna(e.clientX, e.clientY);
-        if (c) {
-          const n = d.horas || 2;
-          const hf = (e.clientY - c.top) / H;
-          const h = d.modo === 'mover' ? Math.round(hf - 0.5 - d.agarre) + 8 : Math.floor(hf) + 8;
-          g = { personaId: c.personaId, fecha: c.fecha, hora: Math.max(8, Math.min(18 - n, h)), horas: n };
-        }
-      }
-      if (g) { const t = T[d.tareaId]; g.color = colorCliente(madreDe(t)?.cliente_id); g.origen = d.id; g.copia = d.modo === 'mover' && e.altKey; }
-      const o = ghostRef.current;
-      const igual = (o && g && o.personaId === g.personaId && o.fecha === g.fecha && o.hora === g.hora && o.horas === g.horas && o.copia === g.copia) || (!o && !g);
-      if (!igual) ponerGhost(g);
+      if (!d.movio) { d.movio = true; arrancarAutoScroll(); }
+      calcularGhost(d);
     },
     up: (e) => {
       const d = dragRef.current; dragRef.current = null;
