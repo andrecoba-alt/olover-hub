@@ -464,7 +464,7 @@ nav .cta:hover{color:var(--deep)}
   <div class="w">
     <p class="eyebrow rv">Ahorro</p>
     <h2 class="rv">Ahorro anual por plan.</h2>
-    <p class="lead rv">Lo que cada plan ahorra en horas de rodaje, créditos de regalo y la adaptación que viene incluida en cada post.</p>
+    <p class="lead rv">Lo que cada plan ahorra en horas de rodaje y bonos de regalo.</p>
     <div class="sv" id="svPlans"></div>
   </div>
 </section>
@@ -651,7 +651,7 @@ const calc = p => {
   const sRod = p.h*(HORA-HP), sBol = p.bolsa*VC/12;
   const nAd = MIX[p.n][2]*12 + mixRegalo(p)[2], sAd = nAd*ADAP/12;
   const sHr = (p.bonH||0)*HORA/12;
-  return {lista, mes, sRod, sBol, sAd, nAd, sHr, save:sRod+sBol+sAd+sHr};
+  return {lista, mes, sRod, sBol, sAd, nAd, sHr, save:sRod+sBol+sHr};
 };
 const GIFT = `<svg viewBox="0 0 34 34" aria-hidden="true" fill="none" stroke="#c6e23a" stroke-width="2" stroke-linejoin="round"><rect x="8" y="16" width="18" height="12" rx="2"/><path d="M17 16v12"/><g class="lid"><rect x="6" y="11" width="22" height="5" rx="1.5"/><path d="M17 11c-2-4.5-7-4.5-6.2-1.3.5 1.8 3.4 1.3 6.2 1.3zM17 11c2-4.5 7-4.5 6.2-1.3-.5 1.8-3.4 1.3-6.2 1.3z"/></g></svg>`;
 const ALC = [['reels',5.5],['posts',1.5],['adaptaciones incluidas',0],['videos editados',3.8]];
@@ -700,7 +700,7 @@ const drawCards = () => {
       <div class="grp"><h5>Copy e ideación</h5>
         <ul class="chk">${p.copy?'<li>Copys para anuncios, redes y guiones</li><li>Sesión mensual de ideación: tendencias y contenidos para redes</li><li>Incluido en el plan, sin consumir créditos</li>':'<li class="off">No incluido en este plan</li>'}</ul></div>
       <div class="gift"><div class="gh">${GIFT}<h4>Bonos de regalo<span>Por elegir un plan mensual</span></h4></div><div class="gb"><div class="bolsa"><b>${p.bolsa}</b><span>créditos de regalo al año</span></div><span class="eqv">Equivalen a ${mill(p.bolsa*VC)}</span><p class="gv">Se usan en los meses en que se supere el plan, con vigencia de 12 meses.</p><ul>${p.bon.map(x=>`<li>${x}</li>`).join('')}</ul></div></div>
-      <p class="per" style="margin-top:14px">Ahorro: <b style="color:var(--ink)">${F(c.save*k)}</b> ${per}</p>
+      <p class="per" style="margin-top:14px">Ahorro: <b style="color:var(--ink)">${mill(c.save*k)}</b> ${per}</p>
       <div class="go"><button type="button" data-plan="${p.n}">Aprobar plan ${p.n}</button></div>
     </article>`;
   }).join('');
@@ -717,7 +717,7 @@ $('svPlans').innerHTML = plans.map(p=>{ const c = calc(p);
   return `<div class="rv"><span class="pl">${p.n}</span><b class="big">${mill(c.save*12)}</b><p>de ahorro al año</p><span class="svm">${mill(c.save)} al mes</span><ul>
     <li><span>Rodaje (${p.h*12} h al año)</span><b>${mill(c.sRod*12)}</b></li>
     <li><span>Créditos de regalo (${p.bolsa})</span><b>${mill(c.sBol*12)}</b></li>
-    <li><span>Adaptaciones incluidas (${c.nAd.toLocaleString('es-CO')})</span><b>${mill(c.sAd*12)}</b></li>${p.bonH?`
+${p.bonH?`
     <li><span>Horas de rodaje de regalo (${p.bonH} h)</span><b>${mill(c.sHr*12)}</b></li>`:''}</ul></div>`; }).join('');
 /* Barras de rodaje */
 const br = [['Precio regular',HORA],['En el plan',HP,1]];
