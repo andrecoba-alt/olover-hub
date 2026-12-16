@@ -6,6 +6,21 @@ export default function Panel(p) {
     <aside className="crono-panel" aria-label="Tareas">
       {!p.verPapelera && (
         <>
+          {p.tablero && p.tablero.filas.length > 0 && (
+            <section className="tablero" aria-label="Tablero del equipo">
+              <div className="tablero-head"><b>Equipo</b><small className="muted">{p.tablero.titulo}</small></div>
+              <div className="tablero-cols" aria-hidden="true"><span /><span>Por hacer</span><span>Revisión</span><span>Listas</span></div>
+              {p.tablero.filas.map((f) => (
+                <button type="button" key={f.id} className={'tablero-fila' + (p.verPersona === f.id ? ' on' : '')} onClick={() => p.onPersona(f.id)}
+                  title={`${f.nombre}: ${f.horas} h agendadas ${p.tablero.titulo}. Clic para ver solo su agenda.`}>
+                  <span className="tablero-quien"><span className="mes-ini" style={{ background: f.color }}>{f.nombre[0]}</span>{f.nombre}<small>{f.horas} h</small></span>
+                  <span className="n por">{f.porHacer}</span>
+                  <span className="n rev">{f.revision}</span>
+                  <span className="n ok">{f.terminadas}</span>
+                </button>
+              ))}
+            </section>
+          )}
           <div className="panel-filtros">
             <input type="search" aria-label="Buscar tarea" placeholder="Buscar tarea…" value={p.busqueda} onChange={(e) => p.setBusqueda(e.target.value)} />
             <select aria-label="Filtrar por cliente" value={p.clienteFiltro} onChange={(e) => p.setClienteFiltro(e.target.value)}>

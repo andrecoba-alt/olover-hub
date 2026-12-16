@@ -3,12 +3,15 @@ import { supabase } from '../lib/supabase.js';
 import { useAuth } from '../auth/AuthGate.jsx';
 import { ahoraBogota, desdeIso, diaCorto, esHabil, festivo, hora12, iso, sumarDias } from '../lib/fechas.js';
 import { aplicarPrivacidad, cargarTodo, guardarCambios } from '../crono/datos.js';
+import Mes from '../crono/Mes.jsx';
 import { ESTADOS, EST, PAL, SIN_CLIENTE, diaSemana, diasSemana, etiquetaSemana, lunesDe, tramos, uid } from '../crono/util.js';
 import Agenda from '../crono/Agenda.jsx';
 import Panel from '../crono/Panel.jsx';
 import TareaModal from '../crono/TareaModal.jsx';
 
 const MAX_HISTORIAL = 80;
+
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 export default function Cronograma() {
   const { perfil } = useAuth();
@@ -25,6 +28,8 @@ export default function Cronograma() {
 
   const [agenda, setAgenda] = useState('animadores');
   const [ver, setVer] = useState('todos');
+  const [vista, setVista] = useState('semana'); // 'semana' | 'mes'
+  const [mes, setMes] = useState(() => { const d = desdeIso(ahoraBogota().fecha); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [lunes, setLunes] = useState(() => lunesDe(desdeIso(hoy)));
   const [ocultos, setOcultos] = useState({});
   const [abiertos, setAbiertos] = useState({ pendiente: true, asignada: true, revision: false, terminada: false });
@@ -118,6 +123,9 @@ export default function Cronograma() {
 
   // ---- semana visible ----
   const dias = diasSemana(lunes);
+  // Días hábiles del mes visible (para la vista mensual, los colores y el tablero del equipo).
+  const diasMes = (() => { const out = []; const u = new Date(mes.getFullYear(), mes.getMonth() + 1, 0).getDate(); for (let i = 1; i <= u; i++) { const d = new Date(mes.getFullYear(), mes.getMonth(), i); if (d.getDay() > 0 && d.getDay() < 6) out.push(iso(d)); } return out; })();
+  const diasVista = vista === 'mes' ? diasMes : dias;
   const personasAgenda = base ? base.personas.filter((p) => p.agenda_id === agenda) : [];
   const visibles = ver === 'todos' ? personasAgenda : personasAgenda.filter((p) => p.id === ver);
   const H = visibles.length === 1 ? 52 : 30;
@@ -130,7 +138,7 @@ export default function Cronograma() {
     // Subtareas y tareas que salieron de subtareas usan el color de su tarea principal.
     const raiz = (id) => { const t = Tm[id]; return t ? (t.padre_id || (t.origen_id && Tm[t.origen_id] ? t.origen_id : id)) : id; };
     const enAgenda = new Set(personasAgenda.map((p) => p.id));
-    const fechas = new Set(dias);
+    const fechas = new Set(diasVista);
     const ids = new Set();
     actual.horarios.forEach((h) => { if (fechas.has(h.fecha) && enAgenda.has(h.persona_id) && Tm[h.tarea_id]) ids.add(raiz(h.tarea_id)); });
     actual.tareas.forEach((t) => { if (!t.padre_id && t.recurrencia?.personas?.some((p) => enAgenda.has(p))) ids.add(t.id); });
@@ -138,7 +146,27 @@ export default function Cronograma() {
     const m = Object.fromEntries(orden.map((id, i) => [id, PAL[i % PAL.length]]));
     const hash = (id) => { let x = 0; for (const c of String(id)) x = (x * 31 + c.charCodeAt(0)) | 0; return PAL[Math.abs(x) % PAL.length]; };
     return (id) => { if (!id) return SIN_CLIENTE; const r = raiz(id); return m[r] || hash(r); };
-  }, [actual, personasAgenda.map((p) => p.id).join(), dias.join()]);
+  }, [actual, personasAgenda.map((p) => p.id).join(), diasVista.join()]);
+
+  // Tablero del equipo: por persona, cuántas tareas tiene por hacer, en revisión y terminadas en el periodo visible.
+  const tablero = (() => {
+    if (!actual) return null;
+    const enPeriodo = new Set(diasVista);
+    const Tm = Object.fromEntries(actual.tareas.map((t) => [t.id, t]));
+    const filas = personasAgenda.map((p) => {
+      const raices = new Map(); let horas = 0;
+      actual.horarios.forEach((h) => {
+        if (h.persona_id !== p.id || !enPeriodo.has(h.fecha)) return;
+        const t = Tm[h.tarea_id]; if (!t || t.eliminada_at) return;
+        const r = t.padre_id ? Tm[t.padre_id] : t; if (!r || r.eliminada_at) return;
+        raices.set(r.id, r); horas += h.horas;
+      });
+      const c = { asignada: 0, revision: 0, terminada: 0 };
+      raices.forEach((r) => { if (c[r.estado] !== undefined) c[r.estado]++; else c.asignada++; });
+      return { id: p.id, nombre: p.nombre, color: p.color, porHacer: c.asignada, revision: c.revision, terminadas: c.terminada, horas };
+    });
+    return { titulo: vista === 'mes' ? 'este mes' : 'esta semana', filas };
+  })();
 
   const bloquesDe = (personaId, fecha) => {
     if (!listo) return [];
@@ -445,7 +473,7 @@ export default function Cronograma() {
     <>
       <header className="page-head">
         <div>
-          <span className="eyebrow">{etiquetaSemana(lunes)}{esHoySemana ? ' · esta semana' : ''}</span>
+          <span className="eyebrow">{vista === 'mes' ? `${MESES[mes.getMonth()]} ${mes.getFullYear()}` : `${etiquetaSemana(lunes)}${esHoySemana ? ' · esta semana' : ''}`}</span>
           <h1>Cronograma</h1>
         </div>
         <div className="row-inline wrap">
@@ -453,10 +481,14 @@ export default function Cronograma() {
             <button type="button" onClick={deshacer} disabled={!pasado.length} aria-label="Deshacer" title="Deshacer">↶</button>
             <button type="button" onClick={rehacer} disabled={!futuro.length} aria-label="Rehacer" title="Rehacer">↷</button>
           </div>
+          <div className="seg" role="tablist" aria-label="Vista">
+            <button type="button" role="tab" aria-selected={vista === 'semana'} className={vista === 'semana' ? 'on' : ''} onClick={() => setVista('semana')}>Semana</button>
+            <button type="button" role="tab" aria-selected={vista === 'mes'} className={vista === 'mes' ? 'on' : ''} onClick={() => { setMes(new Date(lunes.getFullYear(), lunes.getMonth(), 1)); setVista('mes'); }}>Mes</button>
+          </div>
           <div className="seg">
-            <button type="button" aria-label="Semana anterior" onClick={() => setLunes((l) => sumarDias(l, -7))}>‹</button>
-            <button type="button" className="on" onClick={() => setLunes(lunesDe(desdeIso(hoy)))}>Hoy</button>
-            <button type="button" aria-label="Semana siguiente" onClick={() => setLunes((l) => sumarDias(l, 7))}>›</button>
+            <button type="button" aria-label={vista === 'mes' ? 'Mes anterior' : 'Semana anterior'} onClick={() => (vista === 'mes' ? setMes((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1)) : setLunes((l) => sumarDias(l, -7)))}>‹</button>
+            <button type="button" className="on" onClick={() => { const d = desdeIso(hoy); setLunes(lunesDe(d)); setMes(new Date(d.getFullYear(), d.getMonth(), 1)); }}>Hoy</button>
+            <button type="button" aria-label={vista === 'mes' ? 'Mes siguiente' : 'Semana siguiente'} onClick={() => (vista === 'mes' ? setMes((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1)) : setLunes((l) => sumarDias(l, 7)))}>›</button>
           </div>
           <button type="button" className="btn btn-dark" onClick={() => setModal({ modo: 'nuevo' })}><span style={{ color: 'var(--lime)' }}>+</span> Nueva tarea completa</button>
         </div>
@@ -494,15 +526,22 @@ export default function Cronograma() {
           toggleSubs={(id) => setSubsAbiertas((s) => ({ ...s, [id]: !s[id] }))}
           busqueda={busqueda} setBusqueda={setBusqueda} clienteFiltro={clienteFiltro} setClienteFiltro={setClienteFiltro} clientes={base.clientes}
           verPapelera={verPapelera} togglePapelera={() => setVerPapelera((v) => !v)} papelera={papelera} restaurar={restaurar} purgar={purgar}
-          rapida={rapida} setRapida={setRapida} agregarRapida={agregarRapida} drag={drag} />
+          rapida={rapida} setRapida={setRapida} agregarRapida={agregarRapida} drag={drag}
+          tablero={tablero} verPersona={ver} onPersona={(id) => setVer((v) => (v === id ? 'todos' : id))} />
 
         <div className="crono-agendas">
           {!visibles.length && <div className="empty">No hay personas en esta agenda.</div>}
-          {visibles.map((p) => (
+          {vista === 'mes' && visibles.length > 0 && (
+            <Mes mes={mes} hoy={hoy} personas={visibles} bloquesDe={bloquesDe}
+              onAbrir={(id) => drag.click(id)()}
+              onDia={(f) => { setLunes(lunesDe(desdeIso(f))); setVista('semana'); }} />
+          )}
+          {vista === 'semana' && visibles.map((p) => (
             <Agenda key={p.id} persona={p} dias={dias} hoy={hoy} H={H} bloquesDe={bloquesDe} ghost={ghost}
               puedeAlmuerzo={puedeAlmuerzo(p)} onAlmuerzo={cambiarAlmuerzo} drag={drag} />
           ))}
-          <p className="muted">Arrastra un bloque para moverlo de hora, de día o a otra persona. Jala el borde inferior para alargarlo. Con <b>Alt</b> al soltar se crea una copia: así una tarea puede ir varios días o repartirse entre varias personas. Los bloques grises son reuniones de Google Calendar.</p>
+          {vista === 'mes' && <p className="muted">Vista de consulta: haz clic en una tarea para abrirla, o en el número del día para ir a esa semana y moverla.</p>}
+          {vista === 'semana' && <p className="muted">Arrastra un bloque para moverlo de hora, de día o a otra persona. Jala el borde inferior para alargarlo. Con <b>Alt</b> al soltar se crea una copia: así una tarea puede ir varios días o repartirse entre varias personas. Los bloques grises son reuniones de Google Calendar.</p>}
         </div>
       </div>
 
