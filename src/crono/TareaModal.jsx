@@ -37,6 +37,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
     };
   });
   const [subNuevo, setSubNuevo] = useState('');
+  const [subPersona, setSubPersona] = useState({}); // persona elegida para agendar cada subtarea
   const [linkNuevo, setLinkNuevo] = useState('');
   const [error, setError] = useState('');
 
@@ -121,9 +122,15 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
     onGuardar({ tarea: tarea2, subs, horarios: hs, idsAnteriores: esNueva ? [] : [tarea.id, ...tareas.filter((x) => x.padre_id === tarea.id).map((x) => x.id)] });
   };
 
+  // Persona sugerida para una subtarea: la que ya la tiene agendada, la última elegida en «Asignar a» o la de la tarea completa.
+  const personaSub = (sub) => subPersona[sub.id]
+    || d.horarios.find((h) => h.tarea_id === sub.id)?.persona_id
+    || sc.personas[sc.personas.length - 1]
+    || d.horarios.find((h) => h.tarea_id === t.id)?.persona_id
+    || '';
   const agendarSub = (sub) => {
-    const pid = sc.personas[0] || d.horarios[0]?.persona_id || personas.find((p) => p.agenda_id === t.agenda_id)?.id;
-    if (!pid) { setError('No hay personas en esta agenda.'); return; }
+    const pid = personaSub(sub);
+    if (!pid) { setError(`Elige a quién le toca «${sub.titulo}» antes de agendarla.`); return; }
     const hueco = primerHueco({ ocupados: ocupadosDe(pid), almuerzo: per[pid].almuerzo, horas: 2 });
     if (!hueco) { setError(`${per[pid].nombre} no tiene huecos libres en los próximos 30 días.`); return; }
     setD((x) => ({
@@ -233,6 +240,11 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
             )}
           </div>
           <small className="muted">{pista}</small>
+          {!esNueva && sc.personas.length === 1 && d.horarios.some((h) => h.persona_id !== sc.personas[0]) && (
+            <button type="button" className="btn-azul" onClick={() => { setError(''); setD((x) => ({ ...x, horarios: x.horarios.map((h) => ({ ...h, persona_id: sc.personas[0] })) })); }}>
+              Pasar todos los horarios a {per[sc.personas[0]]?.nombre}
+            </button>
+          )}
           {!esNueva && sc.tipo !== 'rec' && (
             <button type="button" className="btn-azul" onClick={aplicar}>{sc.tipo === 'rango' ? 'Agregar estos días a los horarios' : 'Agregar este horario'}</button>
           )}
@@ -297,6 +309,12 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
                 <select aria-label="Estado de la subtarea" value={s.estado} onChange={(e) => setD((x) => ({ ...x, subs: x.subs.map((y) => (y.id === s.id ? { ...y, estado: e.target.value } : y)) }))}>
                   {ESTADOS.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
                 </select>
+                {!esNueva && (
+                  <select aria-label="Persona de la subtarea" value={personaSub(s)} onChange={(e) => { setError(''); setSubPersona((m) => ({ ...m, [s.id]: e.target.value })); }}>
+                    <option value="">¿Para quién?</option>
+                    {personas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                  </select>
+                )}
                 {!esNueva && <button type="button" className="btn-azul sm" onClick={() => agendarSub(s)}>{agendada ? 'Otro horario' : 'Agendar'}</button>}
                 <button type="button" className="btn-x" aria-label="Quitar subtarea" onClick={() => setD((x) => ({ ...x, subs: x.subs.filter((y) => y.id !== s.id), horarios: x.horarios.filter((h) => h.tarea_id !== s.id) }))}>×</button>
               </div>
