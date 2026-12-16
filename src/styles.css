@@ -665,3 +665,5 @@ button { cursor: pointer; }
 .familia-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); border-left: 4px solid transparent; padding: 2px 0 2px 8px; }
 .familia-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .familia-hijas { display: flex; flex-direction: column; gap: 6px; margin-left: 14px; padding-left: 8px; border-left: 1.5px dashed #D9D9DE; }
+.modal.soltar { max-width: 460px; }
+.soltar-inicio { margin: 0; font-size: 14px; }
