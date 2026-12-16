@@ -88,7 +88,12 @@ export default function Cronograma() {
     setGuardando(true);
     try {
       const yo = base.personas.find((p) => p.privada && p.email && p.email.toLowerCase() === perfil.email.toLowerCase());
-      const final = aplicarPrivacidad(guardado, estado, yo ? { id: yo.id, email: perfil.email.toLowerCase() } : null);
+      // Una tarea «Asignada» que se quedó sin horarios (ni repetición) vuelve a Pendiente, para que nunca desaparezca del panel.
+      const conHorario = new Set(estado.horarios.map((h) => h.tarea_id));
+      const porId = Object.fromEntries(estado.tareas.map((t) => [t.id, t]));
+      const tieneAgenda = (t) => conHorario.has(t.id) || !!t.recurrencia || estado.tareas.some((x) => x.padre_id === t.id && (conHorario.has(x.id) || x.recurrencia));
+      const revisado = { ...estado, tareas: estado.tareas.map((t) => (t.estado === 'asignada' && !t.eliminada_at && !tieneAgenda(t) && !(t.padre_id && porId[t.padre_id]?.recurrencia) ? { ...t, estado: 'pendiente' } : t)) };
+      const final = aplicarPrivacidad(guardado, revisado, yo ? { id: yo.id, email: perfil.email.toLowerCase() } : null);
       await guardarCambios(guardado, final);
       setGuardado(final); setActual(final);
       avisar(msg);

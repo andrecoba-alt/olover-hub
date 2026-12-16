@@ -133,7 +133,8 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
     if (!t.titulo.trim()) { setError('Escribe el nombre de la tarea.'); return; }
     let tarea2 = { ...t, titulo: t.titulo.trim() };
     let hs = d.horarios;
-    const generarAhora = esNueva ? sc.personas.length > 0 : (sc.tipo === 'rec' || (sc.tipo === 'rango' && !sc.aplicado && sc.d2));
+    // En una tarea que ya existe, si se eligió persona y día pero no se oprimió «Agregar este horario», se agrega al guardar.
+    const generarAhora = esNueva ? sc.personas.length > 0 : (sc.tipo === 'rec' || (sc.tipo === 'rango' && !sc.aplicado && sc.d2) || (sc.tipo === 'normal' && !sc.aplicado && sc.d1 && sc.personas.length > 0));
     if (generarAhora) {
       const g = generar(sc);
       if (g.error) { setError(g.error); return; }
