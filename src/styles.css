@@ -667,3 +667,6 @@ button { cursor: pointer; }
 .familia-hijas { display: flex; flex-direction: column; gap: 6px; margin-left: 14px; padding-left: 8px; border-left: 1.5px dashed #D9D9DE; }
 .modal.soltar { max-width: 460px; }
 .soltar-inicio { margin: 0; font-size: 14px; }
+.equipos { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+.chip-eq { border: 1px solid var(--line-2); background: #FFFFFF; border-radius: 99px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.chip-eq.on { background: #101523; color: #FFFFFF; border-color: #101523; }

@@ -10,10 +10,11 @@ const ESTADOS = [
   ['cotizacion', 'Esperando cotización'],
   ['descartada', 'Descartadas'],
 ];
+// La clave 'ajuste' se conserva en la base, pero ahora significa «Sin cotización» (ajustes, cortesías o trabajos que no se cotizan).
 const COT = {
   fee: { label: 'Dentro del fee', cls: 'fee', texto: 'Cabe en el fee del cliente: pasa directo al cronograma.' },
-  ajuste: { label: 'Ajuste', cls: 'fee', texto: 'Es un ajuste de algo ya cotizado: pasa directo al cronograma.' },
-  nueva: { label: 'Necesita cotización', cls: 'nueva', texto: 'Nada se ejecuta sin cotización: se crea sola la cotización en borrador y la tarea queda en Pendiente, sin agendar, hasta que el cliente apruebe.' },
+  nueva: { label: 'Cotizar', cls: 'nueva', cls: 'nueva', texto: 'Nada se ejecuta sin cotización: se crea sola la cotización en borrador y la tarea queda en Pendiente, sin agendar, hasta que el cliente apruebe.' },
+  ajuste: { label: 'Sin cotización', cls: 'fee', texto: 'No necesita cotización (por ejemplo, un ajuste de algo ya cotizado): pasa directo al cronograma.' },
 };
 const EQUIPO_AGENDA = { anim: 'animadores', dis: 'disenadores', prov: 'proveedores' };
 const PRIO = { P1: 'Urgente', P2: 'Esta semana', P3: 'Con espacio' };
@@ -173,7 +174,10 @@ function Revisar({ s, cat, onListo }) {
   const [error, setError] = useState('');
 
   const horasSug = Math.max(1, Math.min(4, Math.round(Number(s.horas_estimadas) || 2)));
-  const personas = useMemo(() => cat.personas.filter((p) => p.agenda_id === agenda), [cat, agenda]);
+  const [verEquipo, setVerEquipo] = useState(null); // null = la agenda de la tarea; 'todos' = todo el equipo
+  const equipoVisto = verEquipo || agenda;
+  const personas = useMemo(() => (equipoVisto === 'todos' ? cat.personas : cat.personas.filter((p) => p.agenda_id === equipoVisto)), [cat, equipoVisto]);
+  const nombreAgenda = (id) => cat.agendas.find((a) => a.id === id)?.nombre || '';
 
   useEffect(() => {
     setOcupados(null);
@@ -216,7 +220,7 @@ function Revisar({ s, cat, onListo }) {
     setGuardando(true); setError('');
     try {
       const estadoTarea = agendar ? 'asignada' : 'pendiente';
-      const base = { agenda_id: agenda, cliente_id: clienteId || null, prioridad, estado: estadoTarea, solicitud_id: s.id, entrega: entrega || null };
+      const base = { agenda_id: (agendar && persona?.agenda_id) || agenda, cliente_id: clienteId || null, prioridad, estado: estadoTarea, solicitud_id: s.id, entrega: entrega || null };
       const instrucciones = `Solicitud de ${s.remitente_nombre || s.remitente_email} (${cuando(s.recibido_at)}):\n\n${s.cuerpo || ''}`.slice(0, 8000);
       const { data: tarea, error: e1 } = await supabase.from('tareas').insert({ ...base, titulo: titulo.trim(), instrucciones }).select('id').single();
       if (e1) throw e1;
@@ -279,7 +283,7 @@ function Revisar({ s, cat, onListo }) {
             </select>
           </label>
           <label className="field">Agenda
-            <select value={agenda} onChange={(e) => { setAgenda(e.target.value); setPersonaId(undefined); }}>
+            <select value={agenda} onChange={(e) => { setAgenda(e.target.value); setVerEquipo(null); setPersonaId(undefined); }}>
               {cat.agendas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
             </select>
           </label>
@@ -324,13 +328,21 @@ function Revisar({ s, cat, onListo }) {
 
       <section className="block">
         <h3>¿A quién se lo damos?</h3>
-        <p className="muted">Ordenado por habilidad{s.habilidad ? ` (${s.habilidad})` : ''} y por el primer hueco libre de {horasSug} h en su agenda.</p>
+        <div className="equipos" role="tablist" aria-label="Equipo">
+          {cat.agendas.map((a) => (
+            <button type="button" key={a.id} role="tab" aria-selected={equipoVisto === a.id} className={'chip-eq' + (equipoVisto === a.id ? ' on' : '')}
+              onClick={() => { setVerEquipo(null); setAgenda(a.id); setPersonaId(undefined); }}>{a.nombre}</button>
+          ))}
+          <button type="button" role="tab" aria-selected={equipoVisto === 'todos'} className={'chip-eq' + (equipoVisto === 'todos' ? ' on' : '')}
+            onClick={() => { setVerEquipo('todos'); setPersonaId(undefined); }}>Todo el equipo</button>
+        </div>
+        <p className="muted">Ordenado por habilidad{s.habilidad ? ` (${s.habilidad})` : ''} y por el primer hueco libre de {horasSug} h en su agenda. Si no es para este equipo, cambia de pestaña o mira todo el equipo.</p>
         {!ocupados && <div className="muted">Buscando huecos libres…</div>}
         {sugeridas.map((p, i) => (
-          <button type="button" key={p.id} aria-pressed={elegida === p.id} className={'person' + (elegida === p.id ? ' on' : '')} onClick={() => setPersonaId(p.id)}>
+          <button type="button" key={p.id} aria-pressed={elegida === p.id} className={'person' + (elegida === p.id ? ' on' : '')} onClick={() => { setPersonaId(p.id); if (p.agenda_id !== agenda) setAgenda(p.agenda_id); }}>
             <span className="avatar sm" style={{ background: p.color, color: '#101523' }}>{p.nombre[0]}</span>
             <span className="grow"><span className="name-row"><b>{p.nombre}</b>{i === 0 && p.tiene && <span className="tag-lime">Recomendado</span>}</span>
-              <small>{p.tiene ? 'Tiene la habilidad' : (p.habilidades || []).join(', ') || 'Sin habilidades registradas'}</small></span>
+              <small>{equipoVisto === 'todos' ? `${nombreAgenda(p.agenda_id)} · ` : ''}{p.tiene ? 'Tiene la habilidad' : (p.habilidades || []).join(', ') || 'Sin habilidades registradas'}</small></span>
             <span className="slot">{p.hueco ? `Libre ${diaCorto(p.hueco.fecha)}, ${hora12(p.hueco.hora)}` : 'Sin hueco en 30 días'}</span>
           </button>
         ))}
