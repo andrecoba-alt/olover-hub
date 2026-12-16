@@ -116,6 +116,23 @@ export default function Cronograma() {
   const visibles = ver === 'todos' ? personasAgenda : personasAgenda.filter((p) => p.id === ver);
   const H = visibles.length === 1 ? 52 : 30;
 
+  // Cada tarea tiene su propio color (sus subtareas usan el mismo). Las que aparecen en la semana visible
+  // reciben colores seguidos de la paleta, para que no se repitan entre sí.
+  const colorTarea = useMemo(() => {
+    if (!actual) return () => SIN_CLIENTE;
+    const Tm = Object.fromEntries(actual.tareas.map((t) => [t.id, t]));
+    const raiz = (id) => { const t = Tm[id]; return t && t.padre_id ? t.padre_id : id; };
+    const enAgenda = new Set(personasAgenda.map((p) => p.id));
+    const fechas = new Set(dias);
+    const ids = new Set();
+    actual.horarios.forEach((h) => { if (fechas.has(h.fecha) && enAgenda.has(h.persona_id) && Tm[h.tarea_id]) ids.add(raiz(h.tarea_id)); });
+    actual.tareas.forEach((t) => { if (!t.padre_id && t.recurrencia?.personas?.some((p) => enAgenda.has(p))) ids.add(t.id); });
+    const orden = [...ids].sort((a, b) => String(Tm[a]?.created_at || '').localeCompare(String(Tm[b]?.created_at || '')) || a.localeCompare(b));
+    const m = Object.fromEntries(orden.map((id, i) => [id, PAL[i % PAL.length]]));
+    const hash = (id) => { let x = 0; for (const c of String(id)) x = (x * 31 + c.charCodeAt(0)) | 0; return PAL[Math.abs(x) % PAL.length]; };
+    return (id) => { if (!id) return SIN_CLIENTE; const r = raiz(id); return m[r] || hash(r); };
+  }, [actual, personasAgenda.map((p) => p.id).join(), dias.join()]);
+
   const bloquesDe = (personaId, fecha) => {
     if (!listo) return [];
     const out = [];
@@ -128,7 +145,7 @@ export default function Cronograma() {
       out.push({
         key: h.id, id: h.id, tareaId: m.id, hora: h.hora, horas: h.horas,
         titulo: t.padre_id ? `${t.titulo} · ${m.titulo}` : t.titulo, sub: nombreCliente(m.cliente_id) === 'Sin cliente' ? '' : nombreCliente(m.cliente_id),
-        color: colorCliente(m.cliente_id), dot: EST[t.estado].dot, terminada: t.estado === 'terminada', revision: t.estado === 'revision',
+        color: colorTarea(m.id), dot: EST[t.estado].dot, terminada: t.estado === 'terminada', revision: t.estado === 'revision',
         seleccionado: modal?.tareaId === m.id, atenuado,
       });
     });
@@ -140,7 +157,7 @@ export default function Cronograma() {
         if (!r.personas?.includes(personaId) || !r.dias?.includes(diaSemana(fecha)) || (r.desde && fecha < r.desde)) return;
         tramos(r.hora, r.horas, P[personaId]?.almuerzo ?? 13).forEach(([hora, n], i) => out.push({
           key: `r-${t.id}-${fecha}-${i}`, tareaId: t.id, hora, horas: n, virtual: true, recurrente: true,
-          titulo: t.titulo, sub: '', color: colorCliente(t.cliente_id), dot: EST[t.estado].dot, seleccionado: modal?.tareaId === t.id,
+          titulo: t.titulo, sub: '', color: colorTarea(t.id), dot: EST[t.estado].dot, seleccionado: modal?.tareaId === t.id,
         }));
       });
     }
@@ -180,7 +197,7 @@ export default function Cronograma() {
         g = { personaId: c.personaId, fecha: c.fecha, hora: Math.max(8, Math.min(18 - n, h)), horas: n };
       }
     }
-    if (g) { const t = T[d.tareaId]; g.color = colorCliente(madreDe(t)?.cliente_id); g.origen = d.id; g.copia = d.modo === 'mover' && !!d.alt; g.nombre = P[g.personaId]?.nombre || ''; }
+    if (g) { const t = T[d.tareaId]; g.color = colorTarea(madreDe(t)?.id); g.origen = d.id; g.copia = d.modo === 'mover' && !!d.alt; g.nombre = P[g.personaId]?.nombre || ''; }
     const o = ghostRef.current;
     const igual = (o && g && o.personaId === g.personaId && o.fecha === g.fecha && o.hora === g.hora && o.horas === g.horas && o.copia === g.copia) || (!o && !g);
     if (!igual) ponerGhost(g);
@@ -300,7 +317,7 @@ export default function Cronograma() {
             const hs = actual.horarios.filter((h) => fam.has(h.tarea_id));
             const ids = [...new Set([...hs.map((h) => h.persona_id), ...(t.recurrencia?.personas || [])])];
             return {
-              id: t.id, titulo: t.titulo, prioridad: t.prioridad, color: colorCliente(t.cliente_id),
+              id: t.id, titulo: t.titulo, prioridad: t.prioridad, color: colorTarea(t.id),
               seleccionada: modal?.tareaId === t.id,
               arrastre: t.estado !== 'terminada' && ((t.created_at && t.created_at.slice(0, 10) < lunesIso && t.created_at.slice(0, 10) < iso(lunesDe(desdeIso(hoy)))) || hs.some((h) => h.fecha < iso(lunesDe(desdeIso(hoy))))),
               personas: ids.map((x) => P[x]).filter(Boolean),
@@ -315,7 +332,7 @@ export default function Cronograma() {
   }, [listo, actual, agenda, busqueda, clienteFiltro, ver, abiertos, subsAbiertas, modal, lunesIso]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const papelera = listo ? actual.tareas.filter((t) => !t.padre_id && t.eliminada_at).map((t) => ({
-    id: t.id, titulo: t.titulo, cliente: nombreCliente(t.cliente_id), color: colorCliente(t.cliente_id),
+    id: t.id, titulo: t.titulo, cliente: nombreCliente(t.cliente_id), color: colorTarea(t.id),
     dias: Math.max(0, 30 - Math.floor((Date.now() - new Date(t.eliminada_at).getTime()) / 86400000)),
   })) : [];
 
@@ -475,7 +492,7 @@ export default function Cronograma() {
         <TareaModal
           modo={modal.modo} tarea={modal.tareaId ? T[modal.tareaId] : null}
           datos={{ ...base, tareas: actual.tareas, horarios: actual.horarios }}
-          agendaId={agenda} personaPorDefecto={ver !== 'todos' ? ver : null} colorDe={colorCliente}
+          agendaId={agenda} personaPorDefecto={ver !== 'todos' ? ver : null} colorDe={colorTarea}
           onGuardar={guardarDesdeModal} onCancelar={() => setModal(null)} onPapelera={aPapelera} />
       )}
 

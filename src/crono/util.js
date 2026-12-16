@@ -1,6 +1,7 @@
 import { desdeIso, esHabil, iso, sumarDias } from '../lib/fechas.js';
 
-export const PAL = ['#BFE9E1', '#BDE3F5', '#CBE8B0', '#C9D6FA', '#DCCFF7', '#F8D9B8', '#F6CFE0', '#F5E3A1', '#D5D9F2', '#FFD6CC', '#D7F0C2', '#E8DCCB', '#C8EEF0', '#F3C9C9', '#E2F0B6', '#D9E4F7'];
+// Paleta ordenada para que colores seguidos se distingan bien entre sí.
+export const PAL = ['#BFE9E1', '#F8D9B8', '#C9D6FA', '#F6CFE0', '#CBE8B0', '#DCCFF7', '#F5E3A1', '#BDE3F5', '#FFD6CC', '#D7F0C2', '#E7C6EE', '#C8EEF0', '#F3C9C9', '#E2F0B6', '#D5D9F2', '#FBE3C4', '#B9E0CF', '#F2D0D8', '#D9E4F7', '#EADFB4', '#CDE6F7', '#F7D2EE', '#D3EDD8', '#E8DCCB'];
 export const SIN_CLIENTE = '#E6E6EA';
 
 export const ESTADOS = [

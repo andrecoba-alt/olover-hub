@@ -163,7 +163,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
     ? (nDias ? `Se agenda en ${nDias} ${nDias === 1 ? 'día hábil' : 'días hábiles'}, sin fines de semana ni festivos: ${durTxt} cada día.` : 'Elige fecha de inicio y fecha fin. Se saltan fines de semana y festivos.')
     : sc.tipo === 'rec' ? `Se repite cada semana los días elegidos: ${durTxt}.${esNueva ? '' : ' Se aplica al guardar.'}`
       : `Un solo día: ${durTxt}. Para tareas de varios días usa Rango.`;
-  const color = colorDe(t.cliente_id);
+  const color = colorDe(t.padre_id || t.id);
 
   return (
     <div className="modal-fondo">
@@ -182,7 +182,7 @@ export default function TareaModal({ modo, tarea, datos, agendaId, personaPorDef
               <option value="">— Sin cliente —</option>
               {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
             </select>
-            <small className="nota-color"><span className="sw" style={{ background: color }} /> Color automático del cliente</small>
+            <small className="nota-color"><span className="sw" style={{ background: color }} /> Color propio de la tarea (sus subtareas usan el mismo)</small>
           </label>
           <label className="field">Agenda
             <select value={t.agenda_id} onChange={(e) => setT({ agenda_id: e.target.value })}>
