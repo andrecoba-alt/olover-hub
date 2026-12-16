@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase.js';
 import { useAuth } from '../auth/AuthGate.jsx';
 import { ahoraBogota, desdeIso, diaCorto, esHabil, festivo, hora12, iso, sumarDias } from '../lib/fechas.js';
 import { aplicarPrivacidad, cargarTodo, guardarCambios } from '../crono/datos.js';
-import { ESTADOS, EST, PAL, SIN_CLIENTE, diaSemana, diasHabiles, diasSemana, etiquetaSemana, lunesDe, tramos, uid, ventana } from '../crono/util.js';
+import { ESTADOS, EST, PAL, SIN_CLIENTE, diaSemana, diasSemana, etiquetaSemana, lunesDe, tramos, uid } from '../crono/util.js';
 import Agenda from '../crono/Agenda.jsx';
 import Panel from '../crono/Panel.jsx';
 import TareaModal from '../crono/TareaModal.jsx';
@@ -40,7 +40,6 @@ export default function Cronograma() {
   const sucioRef = useRef(false); sucioRef.current = sucio;
   const actualRef = useRef(null); actualRef.current = actual;
   const ghostRef = useRef(null);
-  const [soltada, setSoltada] = useState(null); // tarea recién soltada en la agenda: falta elegir hasta cuándo va
   const ponerGhost = (g) => { ghostRef.current = g; setGhost(g); };
 
   const avisar = useCallback((m) => { setAviso(m); clearTimeout(avisar.t); avisar.t = setTimeout(() => setAviso(''), 3200); }, []);
@@ -259,12 +258,6 @@ export default function Cronograma() {
       {
         if (!g) return;
         if (festivo(g.fecha)) { avisar(`Ese día es festivo en Colombia: ${festivo(g.fecha)}.`); return; }
-        if (d.modo === 'nuevo') {
-          // Al soltar una tarea del panel, el día y la hora de inicio salen de donde se soltó; solo falta elegir el final.
-          const fin = Math.min(18, g.hora + 2);
-          setSoltada({ tareaId: d.tareaId, personaId: g.personaId, fecha: g.fecha, hora: g.hora, finFecha: g.fecha, finHora: fin });
-          return;
-        }
         const actual = actualRef.current;
         const copia = d.modo === 'mover' && (e.altKey || g.copia);
         let horarios = actual.horarios;
@@ -392,26 +385,6 @@ export default function Cronograma() {
     avisar('Agregada a Pendiente. Presiona Enter para guardar.');
   };
 
-  const confirmarSoltada = () => {
-    const x = soltada; if (!x) return;
-    if (x.finFecha < x.fecha || (x.finFecha === x.fecha && x.finHora <= x.hora)) { avisar('La hora final debe ser después del inicio.'); return; }
-    const alm = P[x.personaId]?.almuerzo ?? 13;
-    const nuevos = [];
-    diasHabiles(x.fecha, x.finFecha).forEach((fecha) => {
-      const a = fecha === x.fecha ? x.hora : 8, b = fecha === x.finFecha ? x.finHora : 18;
-      ventana(a, b, alm).forEach(([hora, n]) => nuevos.push({ id: uid(), tarea_id: x.tareaId, persona_id: x.personaId, fecha, hora, horas: n }));
-    });
-    if (!nuevos.length) { avisar('Con esas horas no queda tiempo para agendar.'); return; }
-    const tareas = actual.tareas.map((t) => {
-      if (t.id === x.tareaId && t.estado === 'pendiente') return { ...t, estado: 'asignada' };
-      if (T[x.tareaId]?.padre_id === t.id && t.estado === 'pendiente') return { ...t, estado: 'asignada' };
-      return t;
-    });
-    cambiar({ tareas, horarios: [...actual.horarios, ...nuevos] });
-    setSoltada(null);
-    avisar(`Agendada para ${P[x.personaId]?.nombre}: ${diaCorto(x.fecha)} ${hora12(x.hora)} a ${diaCorto(x.finFecha)} ${hora12(x.finHora)}. Presiona Enter para guardar.`);
-  };
-
   const guardarDesdeModal = ({ tarea, subs, separadas = [], horarios, idsAnteriores }) => {
     const viejos = new Set([...idsAnteriores, tarea.id, ...subs.map((s) => s.id)]);
     const tareaFinal = { ...tarea, created_at: tarea.created_at || new Date().toISOString() };
@@ -447,7 +420,7 @@ export default function Cronograma() {
       const esEnter = e.key === 'Enter' && !e.shiftKey && !e.altKey;
       const esS = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's';
       if (!esEnter && !esS) return;
-      if (!sucio || modal || soltada || guardando || dragRef.current) return;
+      if (!sucio || modal || guardando || dragRef.current) return;
       const el = e.target;
       const escribiendo = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
       if (esEnter && escribiendo) return;
@@ -536,33 +509,6 @@ export default function Cronograma() {
           <button type="button" className="btn-mini" onClick={deshacer} disabled={!pasado.length}>Deshacer</button>
           <button type="button" className="btn-mini" onClick={descartar}>Descartar</button>
           <button type="button" className="btn btn-dark" onClick={() => guardar()} disabled={guardando}>{guardando ? 'Guardando…' : <>Guardar cambios <kbd className="tecla">Enter ↵</kbd></>}</button>
-        </div>
-      )}
-
-      {soltada && (
-        <div className="modal-fondo" onMouseDown={(e) => { if (e.target === e.currentTarget) setSoltada(null); }}>
-          <form className="modal soltar" role="dialog" aria-modal="true" aria-label="Hasta cuándo va la tarea"
-            onSubmit={(e) => { e.preventDefault(); confirmarSoltada(); }} onKeyDown={(e) => { if (e.key === 'Escape') setSoltada(null); }}>
-            <div className="modal-head"><span className="sw-lg" style={{ background: colorTarea(soltada.tareaId) }} /><h2 className="grow">{T[soltada.tareaId]?.titulo}</h2>
-              <button type="button" className="icon-btn" aria-label="Cerrar" onClick={() => setSoltada(null)}>×</button></div>
-            <p className="soltar-inicio"><b>Empieza:</b> {P[soltada.personaId]?.nombre} · {diaCorto(soltada.fecha)}, {hora12(soltada.hora)}</p>
-            <div className="grid2">
-              <label className="field">Termina el día
-                <input type="date" value={soltada.finFecha} min={soltada.fecha} autoFocus onChange={(e) => e.target.value && setSoltada((x) => ({ ...x, finFecha: e.target.value }))} />
-              </label>
-              <label className="field">A las
-                <select value={soltada.finHora} onChange={(e) => setSoltada((x) => ({ ...x, finHora: Number(e.target.value) }))}>
-                  {Array.from({ length: 10 }, (_, i) => 9 + i).map((h) => <option key={h} value={h}>{hora12(h)}</option>)}
-                </select>
-              </label>
-            </div>
-            <small className="muted">Los días del medio van completos; se saltan fines de semana, festivos y el almuerzo.</small>
-            <div className="actions">
-              <span className="grow" />
-              <button type="button" className="btn btn-light" onClick={() => setSoltada(null)}>Cancelar</button>
-              <button type="submit" className="btn btn-dark">Agendar <kbd className="tecla">Enter ↵</kbd></button>
-            </div>
-          </form>
         </div>
       )}
 
