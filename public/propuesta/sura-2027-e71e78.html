@@ -638,19 +638,20 @@ $('caps').innerHTML = svc.map((c,i)=>`<article class="capc rv"><div class="st ${
 /* Planes */
 const VC = 100000, HP = 350000, HORA = 550000, COPYV = 6300000, ADAP = 50000;
 const plans = [
-  {n:'Esencial', ic:'c', d:'Diseño, video y motion cada mes', cred:220, h:20, copy:true, desc:0, bolsa:60,
+  {n:'Esencial', ic:'c', d:'Diseño, video y motion cada mes', cred:220, h:20, copy:true, desc:0, bolsa:60, bonH:0,
    bon:[]},
-  {n:'Crecimiento', ic:'t', hi:true, d:'Producción, copy e ideación', cred:370, h:20, copy:true, desc:0, bolsa:120,
-   bon:['Conversatorio Tendencias 2027 | Interpretación y comportamiento del consumidor']},
-  {n:'Integral', ic:'h', d:'Máxima capacidad del estudio', cred:520, h:20, copy:true, desc:0, bolsa:200,
-   bon:['Conversatorio Tendencias 2027 | Interpretación y comportamiento del consumidor']},
+  {n:'Crecimiento', ic:'t', hi:true, d:'Producción, copy e ideación', cred:370, h:20, copy:true, desc:0, bolsa:120, bonH:8,
+   bon:['8 horas de rodaje de regalo al año, para usar cuando las necesiten','Conversatorio Tendencias 2027 | Interpretación y comportamiento del consumidor']},
+  {n:'Integral', ic:'h', d:'Máxima capacidad del estudio', cred:520, h:20, copy:true, desc:0, bolsa:200, bonH:12,
+   bon:['12 horas de rodaje de regalo al año, para usar cuando las necesiten','Conversatorio Tendencias 2027 | Interpretación y comportamiento del consumidor']},
 ];
 const calc = p => {
   const lista = p.cred*VC + p.h*HP + (p.copy?COPYV:0);
   const mes = p.cred*VC*(1-p.desc) + p.h*HP + (p.copy?COPYV:0);
   const sRod = p.h*(HORA-HP), sBol = p.bolsa*VC/12;
   const nAd = MIX[p.n][2]*12 + mixRegalo(p)[2], sAd = nAd*ADAP/12;
-  return {lista, mes, sRod, sBol, sAd, nAd, save:sRod+sBol+sAd};
+  const sHr = (p.bonH||0)*HORA/12;
+  return {lista, mes, sRod, sBol, sAd, nAd, sHr, save:sRod+sBol+sAd+sHr};
 };
 const GIFT = `<svg viewBox="0 0 34 34" aria-hidden="true" fill="none" stroke="#c6e23a" stroke-width="2" stroke-linejoin="round"><rect x="8" y="16" width="18" height="12" rx="2"/><path d="M17 16v12"/><g class="lid"><rect x="6" y="11" width="22" height="5" rx="1.5"/><path d="M17 11c-2-4.5-7-4.5-6.2-1.3.5 1.8 3.4 1.3 6.2 1.3zM17 11c2-4.5 7-4.5 6.2-1.3-.5 1.8-3.4 1.3-6.2 1.3z"/></g></svg>`;
 const ALC = [['reels',5.5],['posts',1.5],['adaptaciones incluidas',0],['videos editados',3.8]];
@@ -716,7 +717,8 @@ $('svPlans').innerHTML = plans.map(p=>{ const c = calc(p);
   return `<div class="rv"><span class="pl">${p.n}</span><b class="big">${mill(c.save*12)}</b><p>de ahorro al año</p><span class="svm">${mill(c.save)} al mes</span><ul>
     <li><span>Rodaje (${p.h*12} h al año)</span><b>${mill(c.sRod*12)}</b></li>
     <li><span>Créditos de regalo (${p.bolsa})</span><b>${mill(c.sBol*12)}</b></li>
-    <li><span>Adaptaciones incluidas (${c.nAd.toLocaleString('es-CO')})</span><b>${mill(c.sAd*12)}</b></li></ul></div>`; }).join('');
+    <li><span>Adaptaciones incluidas (${c.nAd.toLocaleString('es-CO')})</span><b>${mill(c.sAd*12)}</b></li>${p.bonH?`
+    <li><span>Horas de rodaje de regalo (${p.bonH} h)</span><b>${mill(c.sHr*12)}</b></li>`:''}</ul></div>`; }).join('');
 /* Barras de rodaje */
 const br = [['Precio regular',HORA],['En el plan',HP,1]];
 if ($('bars')) $('bars').innerHTML = br.map(r=>`<div class="bar${r[2]?' good':''}"><small><span>${r[0]}</span><b>${fmt(r[1])}</b></small><p><span data-w="${r[1]/br[0][1]*100}"></span></p></div>`).join('') ;
