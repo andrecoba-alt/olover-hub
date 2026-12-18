@@ -707,3 +707,14 @@ button { cursor: pointer; }
 .equivalencias.mezcla span { background: #EEF4D9; }
 .equivalencias.mezcla .mas { font-style: normal; color: var(--muted); margin-right: 6px; }
 .equivalencias.solo span { opacity: .75; font-size: 12.5px; }
+
+/* Tarifarios */
+.tarifario-estandar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.chip-add { border: 1px solid var(--line-2); background: #FFFFFF; border-radius: 10px; padding: 7px 11px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+.chip-add:hover { background: #F4F7E6; border-color: #C9DA7A; }
+.chip-add small { color: var(--muted); margin-left: 4px; }
+.catalogo-cat { margin-bottom: 14px; }
+.catalogo-cat .row-inline { margin-bottom: 6px; gap: 10px; }
+.btn-link { border: 0; background: none; padding: 0; color: #1565C0; font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; }
+.dif-sube { color: #B4531A; font-weight: 600; }
+.dif-baja { color: #2F7A1F; font-weight: 600; }

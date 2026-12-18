@@ -6,6 +6,7 @@ import { cop, fechaLarga, hoyBogota, totales } from '../lib/moneda.js';
 import DineroInput from '../components/DineroInput.jsx';
 import { CATEGORIAS, areaDeCategoria, categoriaDe } from '../lib/categorias.js';
 import { cargarLogo, cargarMarca, generarCotizacionPdf, nombreArchivoPdf, pdfBase64, pdfBlobUrl } from '../lib/cotizacionPdf.js';
+import { cargarTarifarioCliente } from './Tarifarios.jsx';
 
 const ESTADOS = [
   ['borrador', 'Borradores'],
@@ -50,6 +51,7 @@ export default function Cotizaciones() {
         </div>
         <div className="actions-inline">
           <Link className="btn btn-light" to="/cotizaciones/tarifas">Tarifas</Link>
+          <Link className="btn btn-light" to="/cotizaciones/tarifarios">Tarifarios por cliente</Link>
           <Link className="btn btn-dark" to="/cotizaciones/nueva"><span style={{ color: 'var(--lime)' }}>+</span> Nueva cotización</Link>
         </div>
       </header>
@@ -104,6 +106,7 @@ export function CotizacionEditor() {
   const [cat, setCat] = useState(null);
   const [cot, setCot] = useState(null);
   const [items, setItems] = useState([filaVacia()]);
+  const [tarifa, setTarifa] = useState(null); // tarifario del cliente elegido (si tiene)
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -112,6 +115,7 @@ export function CotizacionEditor() {
   const [envio, setEnvio] = useState(null); // formulario de envío; null = cerrado
   const [nuevoCliente, setNuevoCliente] = useState(null); // nombre del cliente que se está agregando; null = cerrado
 
+  useEffect(() => { let vivo = true; cargarTarifarioCliente(cot?.cliente_id).then((x) => { if (vivo) setTarifa(x); }).catch(() => {}); return () => { vivo = false; }; }, [cot?.cliente_id]);
   useEffect(() => {
     let vivo = true;
     (async () => {
@@ -198,9 +202,11 @@ export function CotizacionEditor() {
     setAviso(`Cliente ${fila.nombre} agregado.`);
   };
 
+  // Precio de un servicio: el del tarifario del cliente si lo tiene; si no, el estándar.
+  const precioServicio = (s) => { const it = tarifa?.items?.[s.id]; return it && it.precio !== null && it.precio !== undefined ? Number(it.precio) : Number(s.valor); };
   const elegirServicio = (k, texto) => {
     const s = cat.servicios.find((x) => x.nombre.toLowerCase() === texto.trim().toLowerCase());
-    if (s) cambiarItem(k, { servicio_id: s.id, concepto: s.nombre, precio: Number(s.valor) });
+    if (s) cambiarItem(k, { servicio_id: s.id, concepto: s.nombre, precio: precioServicio(s), ...(tarifa?.items?.[s.id]?.nota ? { notas: tarifa.items[s.id].nota } : {}) });
     else cambiarItem(k, { servicio_id: null, concepto: texto });
   };
 
@@ -411,7 +417,12 @@ export function CotizacionEditor() {
       </section>
 
       <section className="block no-print">
-        <h3>Ítems</h3>
+        <h3>Ítems {tarifa && <small>· con los precios del <Link to={`/cotizaciones/tarifarios/${tarifa.id}`}>{tarifa.nombre}</Link></small>}</h3>
+        {tarifa && (editable || nueva) && items.some((it) => it.servicio_id && cat.servicios.find((x) => x.id === it.servicio_id) && Number(it.precio) !== precioServicio(cat.servicios.find((x) => x.id === it.servicio_id))) && (
+          <p className="note nueva" style={{ marginTop: 0 }}>Algunos ítems tienen un precio distinto al del tarifario de este cliente.{' '}
+            <button type="button" className="btn-link" onClick={() => { setItems((arr) => arr.map((it) => { const sv = cat.servicios.find((x) => x.id === it.servicio_id); return sv ? { ...it, precio: precioServicio(sv) } : it; })); setSucio(true); }}>Usar los precios del tarifario</button>
+          </p>
+        )}
         <datalist id="lista-servicios">{cat.servicios.map((s) => <option key={s.id} value={s.nombre} />)}</datalist>
         <div className="tabla-wrap">
           <table className="tabla items">

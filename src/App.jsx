@@ -9,6 +9,7 @@ import Cronograma from './pages/Cronograma.jsx';
 import Facturacion from './pages/Facturacion.jsx';
 import Creditos, { PaqueteEditor, PropuestaEditor } from './pages/Creditos.jsx';
 import Cotizaciones, { CotizacionEditor, Tarifas } from './pages/Cotizaciones.jsx';
+import Tarifarios, { TarifarioEditor } from './pages/Tarifarios.jsx';
 import Finanzas from './pages/Finanzas.jsx';
 import Fees, { FeeDetalle, FeePublico } from './pages/Fees.jsx';
 import { supabase } from './lib/supabase.js';
@@ -67,6 +68,8 @@ function Shell() {
           <Route path="/creditos/:id" element={<SoloAdmin><PaqueteEditor /></SoloAdmin>} />
           <Route path="/cotizaciones" element={<SoloAdmin><Cotizaciones /></SoloAdmin>} />
           <Route path="/cotizaciones/tarifas" element={<SoloAdmin><Tarifas /></SoloAdmin>} />
+          <Route path="/cotizaciones/tarifarios" element={<SoloAdmin><Tarifarios /></SoloAdmin>} />
+          <Route path="/cotizaciones/tarifarios/:id" element={<SoloAdmin><TarifarioEditor /></SoloAdmin>} />
           <Route path="/cotizaciones/:id" element={<SoloAdmin><CotizacionEditor /></SoloAdmin>} />
           <Route path="/facturacion" element={<SoloAdmin><Facturacion /></SoloAdmin>} />
           <Route path="/productividad" element={<SoloAdmin><Proximamente titulo="Productividad" /></SoloAdmin>} />
