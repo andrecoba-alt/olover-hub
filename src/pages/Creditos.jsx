@@ -7,6 +7,7 @@ import { cop, fechaLarga, hoyBogota, miles } from '../lib/moneda.js';
 import DineroInput from '../components/DineroInput.jsx';
 import { anioCapacidad, horasServicio, modeloCapacidad } from '../lib/capacidad.js';
 import { bolsaRodaje, tarifasRodaje } from '../lib/rodaje.js';
+import { mezclaEjemplo } from '../lib/ejemploMezcla.js';
 
 export const AREAS = {
   diseno: { label: 'Diseño', agenda: 'disenadores' },
@@ -793,6 +794,9 @@ export function PaqueteEditor() {
   const equivalencias = catalogo.filter((x) => x.cr > 0 && x.cr <= baseEq).slice(0, 12);
   const conCantidad = validos.filter((it) => Number(it.cantidad) > 0);
   const eqHoja = catalogo.filter((x) => x.cr > 0 && x.cr <= creditos).slice(0, 12);
+  // Ejemplo combinado con los servicios que se están cotizando (si no hay, con los primeros del catálogo)
+  const mezcla = mezclaEjemplo(baseEq, catalogo.map(({ s, cr }) => ({ concepto: s.nombre, creditos_unidad: cr })).slice(0, elegidas.length ? 6 : 4));
+  const usarMezcla = () => cambiarPq('ejemplo', mezcla.map((m) => ({ cantidad: m.cantidad, texto: m.concepto, concepto: validos.some((it) => it.concepto === m.concepto) ? m.concepto : '', unidades: 1, creditos: validos.some((it) => it.concepto === m.concepto) ? '' : m.creditos })));
   const actualizarTarifas = () => {
     setItems((arr) => arr.map((it) => {
       const sv = servicios.find((x) => x.id === it.servicio_id);
@@ -1012,7 +1016,7 @@ export function PaqueteEditor() {
         })()}
 
         <div className="ejemplo-editor">
-          <h3>Ejemplo de lo que puede obtener con sus créditos <small>· sale en el PDF del plan. Si lo dejas vacío, se arma solo con las piezas.</small></h3>
+          <h3>Ejemplo de lo que puede obtener con sus créditos <small>· sale en el PDF del plan. Si lo dejas vacío, se arma solo: con las cantidades de las piezas o, si no tienen cantidad, repartiendo los créditos entre los servicios cotizados.</small></h3>
           {(pq.ejemplo || []).length > 0 && (
             <div className="tabla-wrap"><table className="tabla items ejemplo-tabla">
               <thead><tr><th>Cantidad</th><th>Texto para el cliente</th><th>Servicio</th><th>Unidades c/u</th><th>Créditos</th><th /></tr></thead>
@@ -1050,6 +1054,7 @@ export function PaqueteEditor() {
           })()}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '6px 0 14px' }}>
             <button type="button" className="btn btn-light" onClick={() => cambiarPq('ejemplo', [...(pq.ejemplo || []), { cantidad: '', texto: '', concepto: validos[0]?.concepto || '', unidades: 1, creditos: '' }])}>+ Agregar línea al ejemplo</button>
+            {mezcla.length > 0 && <button type="button" className="btn btn-light" onClick={usarMezcla}>{(pq.ejemplo || []).length ? 'Reemplazar por un ejemplo combinado' : 'Armar ejemplo combinado'}</button>}
             {!(pq.ejemplo || []).length && validos.some((it) => Number(it.cantidad) > 0) && (
               <button type="button" className="btn btn-light" onClick={() => cambiarPq('ejemplo', validos.filter((it) => Number(it.cantidad) > 0).map((it) => ({ cantidad: Number(it.cantidad), texto: it.concepto, concepto: it.concepto, unidades: 1, creditos: '' })))}>Empezar desde las piezas del paquete</button>
             )}
@@ -1086,7 +1091,13 @@ export function PaqueteEditor() {
       {equivalencias.length > 0 && (
         <section className="block no-print">
           <h3>{porPresupuesto ? `Con los ${num1(baseEq)} créditos libres podría pedir, por ejemplo` : `Con ${num1(creditos)} créditos el cliente podría pedir, por ejemplo`}</h3>
-          <div className="equivalencias">
+          {mezcla.length > 0 && (
+            <div className="equivalencias mezcla">
+              {mezcla.map((m, i) => <span key={m.concepto}>{i > 0 && <i className="mas">+</i>}<b>{miles(m.cantidad)}</b> {m.concepto}</span>)}
+            </div>
+          )}
+          <p className="muted" style={{ margin: '8px 0 4px', fontSize: 12.5 }}>O todo en un solo formato:</p>
+          <div className="equivalencias solo">
             {equivalencias.map(({ s, cr }) => <span key={s.id}><b>{miles(Math.floor(baseEq / cr))}</b> {s.nombre}</span>)}
           </div>
         </section>

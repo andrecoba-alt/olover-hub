@@ -704,3 +704,6 @@ button { cursor: pointer; }
 .tablero-fila .n.por { background: #E4EDFB; color: #1F57B8; }
 .tablero-fila .n.rev { background: #F1F7D5; color: #5C6E00; }
 .tablero-fila .n.ok { background: #E8F0E2; color: #2F5A1F; }
+.equivalencias.mezcla span { background: #EEF4D9; }
+.equivalencias.mezcla .mas { font-style: normal; color: var(--muted); margin-right: 6px; }
+.equivalencias.solo span { opacity: .75; font-size: 12.5px; }

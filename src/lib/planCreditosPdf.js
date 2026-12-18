@@ -2,6 +2,7 @@
 import { generarCotizacionPdf } from './cotizacionPdf.js';
 import { cop, fechaLarga, hoyBogota } from './moneda.js';
 import { bolsaRodaje } from './rodaje.js';
+import { mezclaEjemplo } from './ejemploMezcla.js';
 
 const num1 = (n) => (Math.round((Number(n) || 0) * 10) / 10).toLocaleString('es-CO', { maximumFractionDigits: 1 });
 const crTxt = (n) => `${num1(n)} ${Number(n) === 1 ? 'crédito' : 'créditos'}`;
@@ -84,9 +85,13 @@ export function generarPlanCreditosPdf({ pq, items, cliente, ajCot, logo, marca,
 
   // Ejemplo: el escrito a mano; si no hay, se arma con las piezas del paquete.
   const propio = lineasEjemplo(pq.ejemplo, validos);
+  // Si no hay ejemplo escrito ni cantidades, se reparte el plan entre los servicios cotizados (ejemplo combinado).
+  const conCant = validos.filter((it) => Number(it.cantidad) > 0);
   const ejemplo = propio.length
     ? propio.map((e) => ({ cantidad: e.cantidad, nombre: e.texto, creditos: e.creditos }))
-    : validos.filter((it) => Number(it.cantidad) > 0).map((it) => ({ cantidad: Number(it.cantidad), nombre: it.concepto, creditos: Math.round(Number(it.cantidad) * Number(it.creditos_unidad) * 10) / 10 }));
+    : conCant.length
+      ? conCant.map((it) => ({ cantidad: Number(it.cantidad), nombre: it.concepto, creditos: Math.round(Number(it.cantidad) * Number(it.creditos_unidad) * 10) / 10 }))
+      : mezclaEjemplo(creditos, validos).map((m) => ({ cantidad: m.cantidad, nombre: m.concepto, creditos: m.creditos }));
 
   const cot = { consecutivo: 'Plan de créditos', fecha: hoyBogota(), titulo: pq.nombre, atencion: '', prioridad_urgente: false, recargo: 0, iva: Number(ajCot?.iva ?? 0.19), notas };
   const ajustes = { ...(ajCot || {}), condiciones: (ajCot?.condiciones || '').replace(/esta cotización/gi, 'este plan') };
