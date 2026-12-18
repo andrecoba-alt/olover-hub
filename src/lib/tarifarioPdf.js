@@ -31,23 +31,29 @@ export function generarTarifarioPdf({ titulo, cliente, notas, filas, categorias,
     const lw = 44; const lh = (lw * pr.height) / pr.width;
     doc.addImage(logo, 'PNG', M, 28.9 - lh * 0.955, lw, lh);
   }
-  etiqueta('Tarifario', DER, 16, { align: 'right' });
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(20); fijar(NAVY);
-  doc.text(cliente || 'Tarifas OLOVER', DER, 26, { align: 'right' });
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); fijar(GRIS);
-  doc.text(`${fechaLarga(hoyBogota())} · Valores sin IVA`, DER, 32, { align: 'right' });
   rell(LIME); doc.rect(M, 37, 22, 1.3, 'F');
   trazo(LINEA); doc.setLineWidth(0.25); doc.line(M + 24, 37.6, DER, 37.6);
 
-  let y = 47;
-  etiqueta('Para', M, y); etiqueta('De', 128, y);
+  // Debajo del logo: el título del documento y para quién es; a la derecha, los datos de OLOVER.
+  const hoy = hoyBogota();
+  const mes = Number(hoy.slice(5, 7));
+  const anio = Number(hoy.slice(0, 4)) + (mes >= 11 ? 1 : 0); // en noviembre y diciembre ya se cotiza el año siguiente
+  let y = 48;
+  etiqueta('Cotización', M, y);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(20); fijar(NAVY);
+  doc.text(`Tarifario ${anio}`, M, y + 8.5);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); fijar(AZUL);
+  doc.text(cliente ? `Para ${cliente}` : 'Para todos los clientes', M, y + 15.5);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.3); fijar(GRIS);
+  doc.text(`${fechaLarga(hoy)} · Valores sin IVA`, M, y + 20.5);
+
+  etiqueta('De', 128, y);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); fijar(NAVY);
-  doc.text(cliente || 'Todos los clientes', M, y + 6);
   doc.text(ajustes.empresa_nombre || 'OLOVER STUDIO S.A.S', 128, y + 6);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.3); fijar(GRIS);
   const datos = [ajustes.empresa_nit && `NIT ${ajustes.empresa_nit}`, ajustes.empresa_ciudad, ajustes.empresa_correo, ajustes.empresa_telefono && `Tel. ${ajustes.empresa_telefono}`, ajustes.empresa_web].filter(Boolean);
   doc.text(datos, 128, y + 11, { lineHeightFactor: 1.45 });
-  y += 11 + datos.length * 4.2 + 6;
+  y = Math.max(y + 27, y + 11 + datos.length * 4.2 + 4);
 
   const pie = () => {
     trazo(LINEA); doc.line(M, PIE, DER, PIE);
