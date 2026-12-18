@@ -718,3 +718,9 @@ button { cursor: pointer; }
 .btn-link { border: 0; background: none; padding: 0; color: #1565C0; font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; }
 .dif-sube { color: #B4531A; font-weight: 600; }
 .dif-baja { color: #2F7A1F; font-weight: 600; }
+.fila-mov td:first-child { white-space: nowrap; }
+.fila-mov .asa { cursor: grab; color: #A9A9B2; margin-right: 6px; letter-spacing: -2px; user-select: none; }
+.fila-mov .flechas { display: inline-flex; gap: 2px; margin-right: 8px; vertical-align: middle; }
+.fila-mov .flechas .icon-btn { width: 22px; height: 22px; font-size: 12px; padding: 0; }
+.fila-mov.arrastrando { opacity: .45; }
+.fila-mov.sobre td { box-shadow: inset 0 2px 0 #BADB1C; }

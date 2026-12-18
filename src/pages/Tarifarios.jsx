@@ -181,6 +181,26 @@ export function TarifarioEditor() {
     setItems((arr) => [...arr, ...nuevos]); setSucio(true);
   };
   const quitar = (sid) => { setItems((arr) => arr.filter((i) => i.servicio_id !== sid)); setSucio(true); };
+  // Mover un servicio dentro de su categoría (arrastrando la fila o con las flechas). Ese orden es el del PDF.
+  const [arrastrando, setArrastrando] = useState(null);
+  const [sobre, setSobre] = useState(null);
+  const mover = (sid, destinoSid, despues = false) => {
+    if (!destinoSid || sid === destinoSid) return;
+    setItems((arr) => {
+      const it = arr.find((i) => i.servicio_id === sid); if (!it) return arr;
+      const resto = arr.filter((i) => i.servicio_id !== sid);
+      let k = resto.findIndex((i) => i.servicio_id === destinoSid); if (k < 0) return arr;
+      if (despues) k += 1;
+      return [...resto.slice(0, k), it, ...resto.slice(k)];
+    });
+    setSucio(true);
+  };
+  const vecino = (sid, paso) => {
+    const c = categoriaDe(S[sid] || {});
+    const deCat = items.filter((i) => categoriaDe(S[i.servicio_id] || {}) === c);
+    const k = deCat.findIndex((i) => i.servicio_id === sid);
+    return deCat[k + paso]?.servicio_id;
+  };
   const estandar = (sid) => Number(S[sid]?.valor) || 0;
   const precioDe = (i) => (i.precio === '' || i.precio === null || i.precio === undefined ? estandar(i.servicio_id) : Number(i.precio));
   const aplicarPct = () => {
@@ -272,7 +292,7 @@ export function TarifarioEditor() {
       </section>
 
       <section className="block">
-        <h3>Servicios de este tarifario <small>· {items.length}</small></h3>
+        <h3>Servicios de este tarifario <small>· {items.length} · arrastra las filas (o usa las flechas) para cambiar el orden en el PDF</small></h3>
         {items.length > 0 && (
           <>
             <div className="row-inline wrap" style={{ marginBottom: 10 }}>
@@ -294,8 +314,18 @@ export function TarifarioEditor() {
                       ...deCat.map((i) => {
                         const est = estandar(i.servicio_id); const pr = precioDe(i); const dif = est > 0 ? pr / est - 1 : 0;
                         return (
-                          <tr key={i.servicio_id}>
-                            <td><b>{S[i.servicio_id]?.nombre || 'Servicio eliminado'}</b>{S[i.servicio_id] && !S[i.servicio_id].activo && <small className="muted"> · desactivado en Tarifas</small>}</td>
+                          <tr key={i.servicio_id} draggable className={'fila-mov' + (arrastrando === i.servicio_id ? ' arrastrando' : '') + (sobre === i.servicio_id && arrastrando !== i.servicio_id ? ' sobre' : '')}
+                            onDragStart={(e) => { setArrastrando(i.servicio_id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', i.servicio_id); }}
+                            onDragOver={(e) => { if (arrastrando && categoriaDe(S[arrastrando] || {}) === k) { e.preventDefault(); setSobre(i.servicio_id); } }}
+                            onDragLeave={() => setSobre((x) => (x === i.servicio_id ? null : x))}
+                            onDrop={(e) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); mover(arrastrando, i.servicio_id, e.clientY > r.top + r.height / 2); setArrastrando(null); setSobre(null); }}
+                            onDragEnd={() => { setArrastrando(null); setSobre(null); }}>
+                            <td><span className="asa" aria-hidden="true" title="Arrastra para cambiar el orden">⋮⋮</span>
+                              <span className="flechas">
+                                <button type="button" className="icon-btn" aria-label={`Subir ${S[i.servicio_id]?.nombre}`} disabled={!vecino(i.servicio_id, -1)} onClick={() => mover(i.servicio_id, vecino(i.servicio_id, -1))}>↑</button>
+                                <button type="button" className="icon-btn" aria-label={`Bajar ${S[i.servicio_id]?.nombre}`} disabled={!vecino(i.servicio_id, 1)} onClick={() => mover(i.servicio_id, vecino(i.servicio_id, 1), true)}>↓</button>
+                              </span>
+                              <b>{S[i.servicio_id]?.nombre || 'Servicio eliminado'}</b>{S[i.servicio_id] && !S[i.servicio_id].activo && <small className="muted"> · desactivado en Tarifas</small>}</td>
                             <td className="num muted">{cop(est)}</td>
                             <td className="num"><DineroInput ariaLabel={`Precio de ${S[i.servicio_id]?.nombre}`} value={i.precio} placeholder={miles(est)} onChange={(v) => cambiarItem(i.servicio_id, { precio: v })} /></td>
                             <td className={'num ' + (Math.abs(dif) < 0.0005 ? 'muted' : dif > 0 ? 'dif-sube' : 'dif-baja')}>{Math.abs(dif) < 0.0005 ? 'Estándar' : pctTxt(dif)}</td>
