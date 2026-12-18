@@ -6,7 +6,6 @@ const NAVY = [32, 42, 66];
 const LIME = [186, 219, 28];
 const GRIS = [95, 95, 102];
 const LINEA = [226, 226, 230];
-const CELESTE = [229, 242, 251]; // mismo fondo del ejemplo de créditos
 const AZUL = [61, 123, 217];      // #3d7bd9
 const BORDE = [206, 225, 245];
 const W = 210;
@@ -67,48 +66,37 @@ export function generarTarifarioPdf({ titulo, cliente, notas, filas, categorias,
   };
   const nuevaHojaSimple = () => { isotipo(); pie(); doc.addPage(); y = 22; };
 
-  // Cada categoría en su recuadro azul claro; si no cabe en la hoja, sigue en otro recuadro en la siguiente.
-  const PAD = 5;
+  // Cada categoría arranca con una barra azul con su nombre; los servicios van debajo, sobre blanco.
   const medir = (f) => {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8);
     const desc = String(f.descripcion || '').replace(/\s*[,.]?\s*incluye (hasta )?2 rondas de ajustes\.?/gi, '').trim().replace(/[,;]$/, '');
     const extra = [desc, f.nota].filter(Boolean).join(' · ');
-    const lineas = extra ? doc.splitTextToSize(extra, DER - M - 2 * PAD - 40) : [];
-    return { ...f, lineas, alto: 7.4 + lineas.length * 3.4 };
+    const lineas = extra ? doc.splitTextToSize(extra, DER - M - 48) : [];
+    return { ...f, lineas, alto: 8.2 + lineas.length * 3.4 };
+  };
+  const barra = (texto, n) => {
+    rell(AZUL); doc.roundedRect(M, y, DER - M, 8.6, 2, 2, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); fijar([255, 255, 255]); doc.setCharSpace(0.6);
+    doc.text(texto.toUpperCase(), M + 5, y + 5.7); doc.setCharSpace(0);
+    if (n) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.text(n, DER - 5, y + 5.7, { align: 'right' }); }
+    y += 14;
   };
   y += 2;
   categorias.forEach(([cat, nombreCat]) => {
     const deCat = filas.filter((f) => f.categoria === cat).map(medir);
     if (!deCat.length) return;
-    let k = 0; let primera = true;
-    while (k < deCat.length) {
-      const cab = 12;
-      if (y + cab + deCat[k].alto + PAD > PIE - 6) nuevaHojaSimple();
-      // cuántas filas caben en esta hoja
-      let alto = cab; let fin = k;
-      while (fin < deCat.length && y + alto + deCat[fin].alto + PAD <= PIE - 6) { alto += deCat[fin].alto; fin++; }
-      alto += PAD - 2;
-      rell(CELESTE); trazo(BORDE); doc.setLineWidth(0.3);
-      doc.roundedRect(M, y, DER - M, alto, 3, 3, 'FD');
-      // Encabezado del recuadro
-      rell(AZUL); doc.roundedRect(M + PAD, y + 4.2, 1.4, 4.6, 0.7, 0.7, 'F');
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); fijar(NAVY); doc.setCharSpace(0.5);
-      doc.text(nombreCat.toUpperCase() + (primera ? '' : ' (continúa)'), M + PAD + 4, y + 8.1); doc.setCharSpace(0);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); fijar(AZUL);
-      doc.text(`${deCat.length} ${deCat.length === 1 ? 'servicio' : 'servicios'}`, DER - PAD, y + 8.1, { align: 'right' });
-      let yy = y + cab;
-      for (let r = k; r < fin; r++) {
-        const f = deCat[r];
-        if (r > k) { trazo([255, 255, 255]); doc.setLineWidth(0.6); doc.line(M + PAD, yy - 1.8, DER - PAD, yy - 1.8); }
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); fijar(NAVY);
-        doc.text(doc.splitTextToSize(f.nombre, DER - M - 2 * PAD - 40)[0], M + PAD + 4, yy + 2.6);
-        doc.text(cop(f.precio), DER - PAD - 1, yy + 2.6, { align: 'right' });
-        if (f.lineas.length) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8); fijar(GRIS); doc.text(f.lineas, M + PAD + 4, yy + 6.4); }
-        yy += f.alto;
-      }
-      y += alto + 5;
-      k = fin; primera = false;
-    }
+    if (y + 14 + deCat[0].alto > PIE - 6) nuevaHojaSimple();
+    barra(nombreCat, `${deCat.length} ${deCat.length === 1 ? 'servicio' : 'servicios'}`);
+    deCat.forEach((f, r) => {
+      if (y + f.alto > PIE - 6) { nuevaHojaSimple(); barra(`${nombreCat} (continúa)`, ''); }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); fijar(NAVY);
+      doc.text(doc.splitTextToSize(f.nombre, DER - M - 48)[0], M + 5, y);
+      doc.text(cop(f.precio), DER - 5, y, { align: 'right' });
+      if (f.lineas.length) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8); fijar(GRIS); doc.text(f.lineas, M + 5, y + 3.9); }
+      y += f.alto;
+      if (r < deCat.length - 1) { trazo(BORDE); doc.setLineWidth(0.25); doc.line(M + 5, y - 4.4, DER - 5, y - 4.4); }
+    });
+    y += 3;
   });
 
   const bloque = (t, cuerpo) => {
