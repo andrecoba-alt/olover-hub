@@ -43,7 +43,7 @@ export function generarTarifarioPdf({ titulo, cliente, notas, filas, categorias,
   doc.setFont('helvetica', 'bold'); doc.setFontSize(20); fijar(NAVY);
   doc.text(`Tarifario ${anio}`, M, y + 8.5);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); fijar(AZUL);
-  doc.text(cliente ? `Para ${cliente}` : 'Para todos los clientes', M, y + 15.5);
+  doc.text(cliente || 'Todos los clientes', M, y + 15.5);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.3); fijar(GRIS);
   doc.text(`${fechaLarga(hoy)} · Valores sin IVA`, M, y + 20.5);
 
