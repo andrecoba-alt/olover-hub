@@ -47,8 +47,9 @@ export function generarPlanCreditosPdf({ pq, items, cliente, ajCot, logo, marca,
   const antesDe = (it) => (Number(it.precio_antes) > 0 ? Number(it.precio_antes) : Number(svDe[it.servicio_id]?.valor) || 0);
   const filas = validos.map((it) => ({
     concepto: it.concepto,
-    notas: [`${crTxt(it.creditos_unidad)} c/u`, it.descripcion].filter(Boolean).join(' · '),
+    notas: it.descripcion || '',
     precio: valorDe(it.creditos_unidad),
+    unidadTexto: crTxt(it.creditos_unidad), // el valor unitario se muestra en créditos; el total sigue en pesos
     cantidad: Number(it.cantidad) || 0,
     soloReferencia: !(Number(it.cantidad) > 0),
     _antes: { antes: antesDe(it), etiqueta: etAntes },

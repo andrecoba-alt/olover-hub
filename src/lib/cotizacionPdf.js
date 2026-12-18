@@ -178,7 +178,7 @@ export function generarCotizacionPdf({ cot, items, clienteNombre, ajustes, logo,
     const cant = Number(it.cantidad) || 0;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); fijar(NAVY);
     texto(it.soloReferencia ? '—' : cantidad(cant), X.cant, y + 6.3, { align: 'right' });
-    texto(cop(unit), X.unit, y + 6.3, { align: 'right' });
+    texto(it.unidadTexto || cop(unit), X.unit, y + 6.3, { align: 'right' }); // en planes de créditos va en créditos
     doc.setFont('helvetica', 'bold');
     texto(it.soloReferencia ? '—' : cop(unit * cant), X.total, y + 6.3, { align: 'right' });
 
