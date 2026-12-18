@@ -32,6 +32,19 @@ export async function cargarTarifarioCliente(clienteId) {
 export default function Tarifarios() {
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState('');
+  const [conds, setConds] = useState(null); // { texto, original, recargo }
+  const [aviso, setAviso] = useState('');
+  useEffect(() => {
+    supabase.from('cotizacion_ajustes').select('condiciones_tarifario, recargo_prioridad').eq('id', 1).single().then(({ data }) => {
+      if (data) setConds({ texto: data.condiciones_tarifario || '', original: data.condiciones_tarifario || '', recargo: Math.round(Number(data.recargo_prioridad) * 100) });
+    });
+  }, []);
+  useEffect(() => { if (!aviso) return undefined; const x = setTimeout(() => setAviso(''), 3500); return () => clearTimeout(x); }, [aviso]);
+  const guardarConds = async () => {
+    const { error: e } = await supabase.from('cotizacion_ajustes').update({ condiciones_tarifario: conds.texto.trim() }).eq('id', 1);
+    if (e) { setError(e.message); return; }
+    setConds((c) => ({ ...c, texto: c.texto.trim(), original: c.texto.trim() })); setAviso('Condiciones guardadas.');
+  };
   useEffect(() => {
     (async () => {
       const [t, s, c] = await Promise.all([
@@ -73,6 +86,16 @@ export default function Tarifarios() {
               <button type="button" className="btn btn-light" onClick={pdfEstandar}>Descargar PDF</button>
             </div>
           </section>
+          {conds && (
+            <section className="block">
+              <h3>Condiciones de todos los tarifarios <small>· salen en el PDF, una por línea</small></h3>
+              <textarea rows={6} aria-label="Condiciones de los tarifarios" value={conds.texto} onChange={(e) => setConds((c) => ({ ...c, texto: e.target.value }))} style={{ width: '100%' }} />
+              <div className="row-inline wrap" style={{ marginTop: 8 }}>
+                <small className="muted" style={{ flex: 1 }}>Escribe {'{recargo}'} donde quieras que aparezca el recargo por prioridad (hoy {conds.recargo} %; se cambia en Tarifas › Ajustes generales). Cada tarifario puede tener además sus propias notas.</small>
+                <button type="button" className="btn btn-dark btn-sm" disabled={conds.texto.trim() === conds.original.trim()} onClick={guardarConds}>Guardar condiciones</button>
+              </div>
+            </section>
+          )}
           <section className="block">
             <h3>Tarifarios por cliente</h3>
             {!datos.tarifarios.length && <p className="muted">Aún no hay tarifarios de clientes. Crea el primero con el botón de arriba.</p>}
@@ -96,6 +119,7 @@ export default function Tarifarios() {
           </section>
         </>
       )}
+      {aviso && <div className="toast" role="status">{aviso}</div>}
     </>
   );
 }

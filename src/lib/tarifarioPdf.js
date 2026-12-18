@@ -72,7 +72,9 @@ export function generarTarifarioPdf({ titulo, cliente, notas, filas, categorias,
     y += 8;
     deCat.forEach((f) => {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8);
-      const extra = [f.descripcion, f.nota].filter(Boolean).join(' · ');
+      // Las 2 rondas de ajustes van en las condiciones generales: no se repiten en cada servicio
+      const desc = String(f.descripcion || '').replace(/\s*[,.]?\s*incluye (hasta )?2 rondas de ajustes\.?/gi, '').trim().replace(/[,;]$/, '');
+      const extra = [desc, f.nota].filter(Boolean).join(' · ');
       const lineas = extra ? doc.splitTextToSize(extra, DER - M - 52) : [];
       const alto = 6.2 + lineas.length * 3.4;
       if (y + alto > PIE - 6) nuevaHoja();
@@ -97,7 +99,22 @@ export function generarTarifarioPdf({ titulo, cliente, notas, filas, categorias,
   };
   y += 2;
   bloque('Notas', (notas || '').trim());
-  bloque('Condiciones', 'Valores en pesos colombianos (COP), antes de IVA. Cada trabajo se cotiza con estos valores y se inicia con la aprobación de la cotización. Los precios pueden cambiar con aviso previo.');
+  // Condiciones generales (una por línea), como viñetas
+  const recargo = Math.round((Number(ajustes.recargo_prioridad) || 0) * 100);
+  const conds = String(ajustes.condiciones_tarifario || 'Valores en pesos colombianos (COP), antes de IVA. Los precios pueden cambiar con aviso previo.')
+    .split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.replace(/\{recargo\}/g, String(recargo)));
+  if (conds.length) {
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+    const partes = conds.map((c) => doc.splitTextToSize(c, DER - M - 5));
+    const alto = 8 + partes.reduce((t, l) => t + l.length * 3.8 + 1.4, 0);
+    if (y + alto > PIE - 4) nuevaHoja();
+    etiqueta('Condiciones', M, y); y += 4.6;
+    partes.forEach((l) => {
+      rell(LIME); doc.circle(M + 1.2, y - 1.1, 0.8, 'F');
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); fijar(GRIS); doc.text(l, M + 4.5, y);
+      y += l.length * 3.8 + 1.4;
+    });
+  }
   pie();
   const nombre = `Tarifario ${cliente || 'estándar'}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 80) + '.pdf';
   return { doc, nombre };
