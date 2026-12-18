@@ -11,12 +11,12 @@ const redondear = (n) => Math.round((Number(n) || 0) / 1000) * 1000;
 const pctTxt = (x) => `${x > 0 ? '+' : ''}${Math.round(x * 1000) / 10} %`;
 
 async function descargarPdf({ titulo, cliente, notas, filas }) {
-  const [{ generarTarifarioPdf }, { cargarLogo }, aj] = await Promise.all([
+  const [{ generarTarifarioPdf }, { cargarLogo, cargarMarca }, aj] = await Promise.all([
     import('../lib/tarifarioPdf.js'), import('../lib/cotizacionPdf.js'),
     supabase.from('cotizacion_ajustes').select('*').eq('id', 1).single(),
   ]);
-  const logo = await cargarLogo().catch(() => null);
-  const { doc, nombre } = generarTarifarioPdf({ titulo, cliente, notas, filas, categorias: CATEGORIAS, ajustes: aj.data || {}, logo });
+  const [logo, marca] = await Promise.all([cargarLogo().catch(() => null), cargarMarca().catch(() => null)]);
+  const { doc, nombre } = generarTarifarioPdf({ titulo, cliente, notas, filas, categorias: CATEGORIAS, ajustes: aj.data || {}, logo, marca });
   doc.save(nombre);
 }
 
