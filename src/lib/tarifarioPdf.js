@@ -92,7 +92,7 @@ export function generarTarifarioPdf({ titulo, cliente, notas, filas, categorias,
     const deCat = filas.filter((f) => f.categoria === cat).map(medir);
     if (!deCat.length) return;
     if (y + 14 + deCat[0].alto > PIE - 6) nuevaHojaSimple();
-    barra(nombreCat, `${deCat.length} ${deCat.length === 1 ? 'servicio' : 'servicios'}`);
+    barra(nombreCat, '');
     deCat.forEach((f, r) => {
       if (y + f.alto > PIE - 6) { nuevaHojaSimple(); barra(`${nombreCat} (continúa)`, ''); }
       doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); fijar(NAVY);
