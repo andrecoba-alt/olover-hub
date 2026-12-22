@@ -46,9 +46,16 @@ async function tokenSiigo(): Promise<string> {
   return j.access_token;
 }
 
+// Siigo a veces responde 500 o 429 por un momento: se reintenta hasta 5 veces, esperando un poco más cada vez.
 async function siigo(token: string, ruta: string): Promise<{ status: number; json: any }> {
-  const r = await fetch(`${API}${ruta}`, { headers: { Authorization: `Bearer ${token}`, "Partner-Id": PARTNER, "Content-Type": "application/json" } });
-  return { status: r.status, json: await r.json().catch(() => ({})) };
+  let ultimo = { status: 0, json: {} as any };
+  for (let intento = 1; intento <= 5; intento++) {
+    const r = await fetch(`${API}${ruta}`, { headers: { Authorization: `Bearer ${token}`, "Partner-Id": PARTNER, "Content-Type": "application/json" } });
+    ultimo = { status: r.status, json: await r.json().catch(() => ({})) };
+    if (r.status < 500 && r.status !== 429) return ultimo;
+    await new Promise((ok) => setTimeout(ok, 1200 * intento));
+  }
+  return ultimo;
 }
 
 // Describe la forma de un objeto sin mostrar sus valores
@@ -148,7 +155,7 @@ Deno.serve(async (req) => {
         const filas: any[] = [];
         for (let pagina = 1; pagina <= 60; pagina++) {
           const r = await siigo(token, `${ruta}?page=${pagina}&page_size=100`);
-          if (r.status >= 400) throw new Error(`Siigo respondió ${r.status} en ${ruta}`);
+          if (r.status >= 400) throw new Error(`Siigo no respondió bien (${r.status}) al leer ${ruta === "/v1/customers" ? "los clientes" : "las facturas"}. Es una falla momentánea de Siigo: intenta de nuevo en unos minutos.`);
           const res = r.json?.results ?? [];
           filas.push(...res);
           if (res.length < 100) break;

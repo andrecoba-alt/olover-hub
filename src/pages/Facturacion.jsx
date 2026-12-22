@@ -55,7 +55,11 @@ export default function Facturacion() {
   const sincronizar = async () => {
     setSincronizando(true); setError('');
     const { data, error: e } = await supabase.functions.invoke('siigo', { body: { accion: 'sincronizar' } });
-    if (e || data?.error) { setSincronizando(false); setError(data?.error || e.message); return; }
+    if (e || data?.error) {
+      let msg = data?.error || e.message;
+      try { const j = await e?.context?.json?.(); if (j?.error) msg = j.error; } catch { /* deja el mensaje general */ }
+      setSincronizando(false); setError(msg); return;
+    }
     await supabase.rpc('refrescar_contactos');
     setSincronizando(false);
     setAviso(`Listo: ${data.facturas} facturas y ${data.clientes} clientes al día.`);
