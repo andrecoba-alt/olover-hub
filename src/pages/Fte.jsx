@@ -227,7 +227,7 @@ export default function Fte() {
                     ) : <b>{f2(c.fte)}</b>}
                     <span>{r.modo === 'piezas' ? (r.fteManual === '' ? 'Redondeado hacia arriba. Escribe otro número si quieres.' : <button type="button" className="btn-link" onClick={() => setRol(r.id, (x) => ({ ...x, fteManual: '' }))}>Volver al calculado ({f2(Math.ceil(c.necesario / 0.05 - 1e-9) * 0.05)})</button>) : `${Math.round(c.horas)} h al mes`}</span>
                   </div>
-                  <div><small>Equipo</small><b className="fte-equipo">{equipoTexto(c)}</b><span>{r.modo === 'piezas' && c.fte > 0 ? `Usa el ${pct(c.uso)} de esa capacidad · ${Math.round(c.horas)} h al mes` : ''}</span></div>
+                  <div><small>Equipo</small><b className="fte-equipo">{equipoTexto(c)}</b><span>{r.modo === 'piezas' && c.fte > 0 ? `${Math.round(c.horas)} h al mes · cada persona ≈ ${Math.round(c.totalPiezas / c.fte)} al mes (${f2(c.totalPiezas / c.fte / 20)} al día)` : ''}</span></div>
                   <div><small>Costo de 1 FTE</small><b>{cop(c.costoFte)}</b><span>{cop(c.costoPersona)} persona{c.gastosFte ? ` + ${cop(c.gastosFte)} gastos` : ''}</span></div>
                   <div className="fte-precio"><small>Tarifa de 1 FTE</small><b>{cop(c.tarifaFte)}</b><span>Valor del rol: <b>{cop(c.precio)}</b>{c.porPieza ? ` · ${cop(Math.round(c.porPieza / 1000) * 1000)} por pieza` : ''}</span></div>
                 </div>
@@ -291,11 +291,11 @@ export default function Fte() {
             <p className="muted" style={{ margin: 0 }}>Un FTE es una persona de tiempo completo ({g.horas} horas al mes). El fee paga la capacidad del equipo, medida en FTE por rol; cada mes se reportan las horas usadas y las piezas entregadas. Las cantidades son una capacidad estimada: varían según la tipología y la complejidad de cada pieza.</p>
             <div className="tabla-wrap">
               <table className="tabla">
-                <thead><tr><th>Rol</th><th className="num">Dedicación</th><th className="num">Horas al mes</th><th>Capacidad estimada</th><th className="num">Tarifa mensual por FTE</th><th className="num">Valor mensual</th></tr></thead>
+                <thead><tr><th>Rol</th><th>Equipo</th><th className="num">Horas al mes</th><th>Capacidad estimada</th><th>Una persona al mes</th><th className="num">Tarifa mensual por FTE</th><th className="num">Valor mensual</th></tr></thead>
                 <tbody>
                   {res.roles.filter((c) => c.fte > 0 || (c.modo === 'bolsa' && c.precio > 0)).map((c) => (
                     <tr key={c.id}>
-                      <td className="fte-rolnom"><b>{c.nombre}</b></td><td className="num">{c.modo === 'bolsa' ? 'Bolsa de horas' : `${f2(c.fte)} FTE`}</td><td className="num">{c.modo === 'bolsa' ? `${c.horasBolsa}${c.horasRegalo ? ` + ${c.horasRegalo}` : ''}` : Math.round(c.horas)}</td>
+                      <td className="fte-rolnom"><b>{c.nombre}</b></td><td className="fte-capacidad">{c.modo === 'bolsa' ? <b>Bolsa de horas</b> : <><b>{equipoTexto(c)}</b><small>{f2(c.fte)} FTE</small></>}</td><td className="num">{c.modo === 'bolsa' ? `${c.horasBolsa}${c.horasRegalo ? ` + ${c.horasRegalo}` : ''}` : Math.round(c.horas)}</td>
                       <td className="fte-capacidad">{c.modo === 'piezas' && c.totalPiezas ? (
                         <>
                           <b>{c.totalPiezas.toLocaleString('es-CO')} {actual.datos.roles.find((x) => x.id === c.id)?.sumaPiezas === false ? 'textos al mes (para las mismas piezas)' : 'piezas al mes'}</b>
@@ -307,12 +307,18 @@ export default function Fte() {
                           {c.referencia > 0 && <small>A tarifa por hora serían {cop(c.referencia)}{c.ahorro > 0 ? `: se ahorran ${cop(c.ahorro)} al mes` : ''}.</small>}
                         </>
                       ) : 'Disponibilidad'}</td>
+                      <td className="fte-capacidad">{c.modo === 'bolsa' ? '—' : (
+                        <>
+                          <b>{Number(g.horas) || 0} h</b>
+                          {c.modo === 'piezas' && c.fte > 0 && c.totalPiezas > 0 && <small>≈ {Math.round(c.totalPiezas / c.fte)} {actual.datos.roles.find((x) => x.id === c.id)?.sumaPiezas === false ? 'textos' : 'piezas'} · {f2(c.totalPiezas / c.fte / 20)} al día</small>}
+                        </>
+                      )}</td>
                       <td className="num">{c.modo === 'bolsa' ? '—' : cop(c.tarifaFte)}</td><td className="num">{cop(c.precio)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="fila-total"><td>Total</td><td className="num">{f2(res.fte)} FTE</td><td className="num">{Math.round(res.horas)}</td><td className="fte-capacidad"><b>{res.piezas.toLocaleString('es-CO')} piezas al mes</b></td><td /><td className="num">{cop(res.precio)}</td></tr>
+                  <tr className="fila-total"><td>Total</td><td>{f2(res.fte)} FTE</td><td className="num">{Math.round(res.horas)}</td><td className="fte-capacidad"><b>{res.piezas.toLocaleString('es-CO')} piezas al mes</b></td><td /><td /><td className="num">{cop(res.precio)}</td></tr>
                 </tfoot>
               </table>
             </div>
