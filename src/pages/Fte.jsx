@@ -27,6 +27,12 @@ export default function Fte() {
   const [aviso, setAviso] = useState('');
   const [guardando, setGuardando] = useState(false);
 
+  useEffect(() => {
+    if (!sucio) return undefined;
+    const avisar = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', avisar);
+    return () => window.removeEventListener('beforeunload', avisar);
+  }, [sucio]);
   useEffect(() => { if (!aviso) return undefined; const x = setTimeout(() => setAviso(''), 3500); return () => clearTimeout(x); }, [aviso]);
 
   const cargar = async (abrirId) => {
@@ -334,6 +340,12 @@ export default function Fte() {
             <p className="muted" style={{ margin: 0 }}>Valores mensuales antes de IVA. Con IVA: {cop(res.total)} al mes.</p>
           </section>
         </>
+      )}
+      {sucio && actual && (
+        <div className="fte-sin-guardar" role="status">
+          <span>Tienes cambios sin guardar</span>
+          <button type="button" className="btn btn-dark btn-sm" disabled={guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar escenario'}</button>
+        </div>
       )}
       {aviso && <div className="toast" role="status">{aviso}</div>}
     </>
