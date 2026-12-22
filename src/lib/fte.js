@@ -23,7 +23,7 @@ export function escenarioBase() {
   return {
     general: {
       horas: 160, ajustes: 15, margen: 30, iva: 19, renta: 35, meses: 12, paso: 0.05,
-      gastos: 23642347, fteEstudio: 4.5,
+      gastos: 23642347, fteEstudio: 4.5, plus: '',
     },
     roles: [
       { id: nid(), nombre: 'Diseño gráfico', modo: 'piezas', valor: 3794000, carga: 'empleado', cargaPct: 38.35, gastos: true, margen: '', fteFijo: 1, fteManual: '',
@@ -38,8 +38,8 @@ export function escenarioBase() {
         ] },
       { id: nid(), nombre: 'Copy y contenido digital', sumaPiezas: false, modo: 'piezas', valor: '', carga: 'empleado', cargaPct: 38.35, gastos: true, margen: '', fteFijo: 0.5, fteManual: '',
         piezas: [{ id: nid(), nombre: 'Copys', pide: 0, hace: '' }] },
-      { id: nid(), nombre: 'Producción audiovisual', modo: 'fijo', valor: 6000000, carga: 'proveedor', cargaPct: 0, gastos: false, margen: '', fteFijo: 1, fteManual: '',
-        piezas: [] },
+      { id: nid(), nombre: 'Producción audiovisual', modo: 'bolsa', valor: 6000000, carga: 'proveedor', cargaPct: 0, gastos: false, margen: 0, fteFijo: 1, fteManual: '',
+        horasBolsa: 20, horasRegalo: 4, tarifaHora: 450000, sumaPiezas: false, piezas: [] },
       { id: nid(), nombre: 'Dirección creativa y cuenta', modo: 'fijo', valor: 11547965, carga: 'incluido', cargaPct: 0, gastos: false, margen: '', fteFijo: 0.25, fteManual: '',
         piezas: [] },
     ],
@@ -55,7 +55,23 @@ const num = (x) => (x === '' || x === null || x === undefined ? NaN : Number(x))
 const arriba = (x, paso) => (x <= 0 ? 0 : Math.ceil(x / paso - 1e-9) * paso);
 export const redondear = (x, a = 10000) => Math.round(x / a) * a;
 
+function calcularBolsa(r, g) {
+  const valor = Number(r.valor) || 0;
+  const inc = Number(r.horasBolsa) || 0; const regalo = Number(r.horasRegalo) || 0;
+  const margen = (Number.isFinite(num(r.margen)) ? num(r.margen) : Number(g.margen) || 0) / 100;
+  const precio = margen < 1 ? redondear(valor / (1 - margen)) : 0;
+  const referencia = inc * (Number(r.tarifaHora) || 0);
+  const faltan = valor > 0 ? [] : ['el valor mensual'];
+  return {
+    id: r.id, nombre: r.nombre, modo: 'bolsa', piezas: [], totalPiezas: 0, base: 0, necesario: 0, fte: 0, faltan,
+    costoPersona: valor, gastosFte: 0, costoFte: valor, margen, tarifaFte: precio, costo: valor, precio, utilidad: precio - valor,
+    horas: inc + regalo, horasBolsa: inc, horasRegalo: regalo, referencia, ahorro: referencia - precio,
+    valorRegalo: regalo * (Number(r.tarifaHora) || 0), uso: 0, porPieza: 0, personas: 0, apoyo: 0,
+  };
+}
+
 export function calcularRol(r, g) {
+  if (r.modo === 'bolsa') return calcularBolsa(r, g);
   const ajustes = (Number(g.ajustes) || 0) / 100;
   const paso = Number(g.paso) || 0.05;
   let base = 0; let faltan = [];

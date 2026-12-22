@@ -144,6 +144,7 @@ export default function Fte() {
               <label className="field">IVA<div className="con-unidad"><Num label="IVA %" value={g.iva} onChange={(v) => setG('iva', v)} /><span>%</span></div></label>
               <label className="field">Impuesto de renta<div className="con-unidad"><Num label="Renta %" value={g.renta} onChange={(v) => setG('renta', v)} /><span>%</span></div><em>Solo para ver lo que te queda después de renta.</em></label>
               <label className="field">Meses del contrato<Num label="Meses" value={g.meses} onChange={(v) => setG('meses', v)} /></label>
+              <label className="field" style={{ gridColumn: '1 / -1' }}>Plus y regalos para el cliente<textarea rows={3} placeholder="Uno por línea. Ejemplo: Conversatorio de tendencias cada semestre" value={g.plus || ''} onChange={(e) => setG('plus', e.target.value)} /><em>Salen en la vista del cliente como «Incluido sin costo». Las horas de regalo de una bolsa ya salen solas.</em></label>
             </div>
             <p className="fte-nota">Cada FTE que lleva gastos generales carga <b>{cop(res.gastosFte)}</b> al mes ({cop(g.gastos)} ÷ {f2(res.reparto)} FTE).{res.crece ? ` Este cliente solo necesita ${f2(res.reparto)} FTE de producción, más que los ${f2(g.fteEstudio)} que tiene hoy el estudio: el equipo tendría que crecer, así que los gastos se reparten entre ${f2(res.reparto)}.` : ''}</p>
           </section>
@@ -158,11 +159,21 @@ export default function Fte() {
                   <div className="seg">
                     <button type="button" className={r.modo === 'piezas' ? 'on' : ''} onClick={() => setRol(r.id, (x) => ({ ...x, modo: 'piezas', piezas: x.piezas?.length ? x.piezas : [{ id: nid(), nombre: 'Piezas', pide: 0, hace: '' }] }))}>Por piezas</button>
                     <button type="button" className={r.modo === 'fijo' ? 'on' : ''} onClick={() => setRol(r.id, (x) => ({ ...x, modo: 'fijo' }))}>Dedicación fija</button>
+                    <button type="button" className={r.modo === 'bolsa' ? 'on' : ''} onClick={() => setRol(r.id, (x) => ({ ...x, modo: 'bolsa', gastos: false, horasBolsa: x.horasBolsa ?? 20, horasRegalo: x.horasRegalo ?? 0, tarifaHora: x.tarifaHora ?? '' }))}>Bolsa de horas</button>
                   </div>
                 </div>
 
                 <div className="fte-bases">
-                  <label className="field">Valor mensual de la persona<DineroInput ariaLabel={`Valor mensual ${r.nombre}`} placeholder="Escríbelo" value={r.valor} onChange={(v) => setRol(r.id, (x) => ({ ...x, valor: v }))} /><em>Salario o lo que factura al mes, por 1 tiempo completo.</em></label>
+                  <label className="field">{r.modo === 'bolsa' ? 'Lo que te cuesta al mes' : 'Valor mensual de la persona'}<DineroInput ariaLabel={`Valor mensual ${r.nombre}`} placeholder="Escríbelo" value={r.valor} onChange={(v) => setRol(r.id, (x) => ({ ...x, valor: v }))} /><em>{r.modo === 'bolsa' ? 'Lo que pagas por tenerlo disponible, lo use el cliente mucho o poco.' : 'Salario o lo que factura al mes, por 1 tiempo completo.'}</em></label>
+                  {r.modo === 'bolsa' && (
+                    <>
+                      <label className="field">Horas incluidas al mes<Num label="Horas incluidas" value={r.horasBolsa} onChange={(v) => setRol(r.id, (x) => ({ ...x, horasBolsa: v }))} /><em>Las que el cliente puede usar con el fee.</em></label>
+                      <label className="field">Horas de regalo al mes<Num label="Horas de regalo" value={r.horasRegalo} onChange={(v) => setRol(r.id, (x) => ({ ...x, horasRegalo: v }))} /><em>Plus sin costo para el cliente.</em></label>
+                      <label className="field">Tarifa por hora de referencia<DineroInput ariaLabel="Tarifa por hora" value={r.tarifaHora} onChange={(v) => setRol(r.id, (x) => ({ ...x, tarifaHora: v }))} /><em>Lo que vale la hora por fuera del paquete. Sirve para mostrar el ahorro.</em></label>
+                      <label className="field">Margen de este rol<div className="con-unidad"><Num label="Margen del rol" value={r.margen} onChange={(v) => setRol(r.id, (x) => ({ ...x, margen: v }))} /><span>%</span></div><em>0 % = el cliente paga lo mismo que te cuesta. Vacío = {g.margen} %.</em></label>
+                    </>
+                  )}
+                  {r.modo !== 'bolsa' && (<>
                   <label className="field">Vinculación
                     <select value={r.carga} onChange={(e) => { const t = CARGAS.find((x) => x.id === e.target.value); setRol(r.id, (x) => ({ ...x, carga: t.id, cargaPct: t.pct, gastos: t.id === 'proveedor' ? false : x.gastos })); }}>
                       {CARGAS.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
@@ -170,6 +181,7 @@ export default function Fte() {
                     <em>{tipo?.ayuda}</em>
                   </label>
                   <label className="field">Prestaciones y seguridad social<div className="con-unidad"><Num step={0.01} label="Carga %" value={r.cargaPct} onChange={(v) => setRol(r.id, (x) => ({ ...x, cargaPct: v }))} /><span>%</span></div><em>Se suma al valor mensual.</em></label>
+                  </>)}
                   {r.modo === 'fijo' && (
                     <label className="field">Dedicación (FTE)<Num step={0.05} label="FTE fijo" value={r.fteFijo} onChange={(v) => setRol(r.id, (x) => ({ ...x, fteFijo: v }))} /><em>1 = tiempo completo · 0,5 = medio tiempo · 0,25 = un cuarto.</em></label>
                   )}
@@ -195,6 +207,15 @@ export default function Fte() {
                   </div>
                 )}
 
+                {r.modo === 'bolsa' && (
+                  <div className="fte-resultado">
+                    <div><small>Horas al mes</small><b>{c.horasBolsa}{c.horasRegalo ? ` + ${c.horasRegalo}` : ''} h</b><span>{c.horasRegalo ? `${c.horasRegalo} h de regalo` : 'Sin horas de regalo'}</span></div>
+                    <div><small>Te cuesta</small><b>{cop(c.costo)}</b><span>Utilidad: {cop(c.utilidad)}</span></div>
+                    <div><small>A tarifa por hora serían</small><b>{cop(c.referencia)}</b><span>{c.horasBolsa} h × {cop(r.tarifaHora)}{c.valorRegalo ? ` · el regalo vale ${cop(c.valorRegalo)}` : ''}</span></div>
+                    <div className="fte-precio"><small>Valor para el cliente</small><b>{cop(c.precio)}</b><span>{c.ahorro > 0 ? <>Se ahorra <b>{cop(c.ahorro)}</b> al mes</> : ''}</span></div>
+                  </div>
+                )}
+                {r.modo !== 'bolsa' && (
                 <div className="fte-resultado">
                   {r.modo === 'piezas' && (
                     <div><small>Se necesitan</small><b>{f2(c.necesario)} FTE</b><span>{f2(c.base)} por piezas + {g.ajustes || 0} % de ajustes</span></div>
@@ -210,6 +231,7 @@ export default function Fte() {
                   <div><small>Costo de 1 FTE</small><b>{cop(c.costoFte)}</b><span>{cop(c.costoPersona)} persona{c.gastosFte ? ` + ${cop(c.gastosFte)} gastos` : ''}</span></div>
                   <div className="fte-precio"><small>Tarifa de 1 FTE</small><b>{cop(c.tarifaFte)}</b><span>Valor del rol: <b>{cop(c.precio)}</b>{c.porPieza ? ` · ${cop(Math.round(c.porPieza / 1000) * 1000)} por pieza` : ''}</span></div>
                 </div>
+                )}
                 {c.faltan.length > 0 && <p className="fte-falta">Falta: {c.faltan.join(' y ')}.</p>}
 
                 <details className="fte-mas">
@@ -271,16 +293,21 @@ export default function Fte() {
               <table className="tabla">
                 <thead><tr><th>Rol</th><th className="num">Dedicación</th><th className="num">Horas al mes</th><th>Capacidad estimada</th><th className="num">Tarifa mensual por FTE</th><th className="num">Valor mensual</th></tr></thead>
                 <tbody>
-                  {res.roles.filter((c) => c.fte > 0).map((c) => (
+                  {res.roles.filter((c) => c.fte > 0 || (c.modo === 'bolsa' && c.precio > 0)).map((c) => (
                     <tr key={c.id}>
-                      <td className="fte-rolnom"><b>{c.nombre}</b></td><td className="num">{f2(c.fte)} FTE</td><td className="num">{Math.round(c.horas)}</td>
+                      <td className="fte-rolnom"><b>{c.nombre}</b></td><td className="num">{c.modo === 'bolsa' ? 'Bolsa de horas' : `${f2(c.fte)} FTE`}</td><td className="num">{c.modo === 'bolsa' ? `${c.horasBolsa}${c.horasRegalo ? ` + ${c.horasRegalo}` : ''}` : Math.round(c.horas)}</td>
                       <td className="fte-capacidad">{c.modo === 'piezas' && c.totalPiezas ? (
                         <>
                           <b>{c.totalPiezas.toLocaleString('es-CO')} {actual.datos.roles.find((x) => x.id === c.id)?.sumaPiezas === false ? 'textos al mes (para las mismas piezas)' : 'piezas al mes'}</b>
                           <small>{c.piezas.filter((p) => Number(p.pide) > 0).map((p) => `${p.pide} ${p.nombre.toLowerCase()}`).join(' · ')}</small>
                         </>
+                      ) : c.modo === 'bolsa' ? (
+                        <>
+                          <b>Hasta {c.horasBolsa} h al mes{c.horasRegalo ? ` + ${c.horasRegalo} h de regalo` : ''}</b>
+                          {c.referencia > 0 && <small>A tarifa por hora serían {cop(c.referencia)}{c.ahorro > 0 ? `: se ahorran ${cop(c.ahorro)} al mes` : ''}.</small>}
+                        </>
                       ) : 'Disponibilidad'}</td>
-                      <td className="num">{cop(c.tarifaFte)}</td><td className="num">{cop(c.precio)}</td>
+                      <td className="num">{c.modo === 'bolsa' ? '—' : cop(c.tarifaFte)}</td><td className="num">{cop(c.precio)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -289,6 +316,15 @@ export default function Fte() {
                 </tfoot>
               </table>
             </div>
+            {(() => {
+              const lineas = [
+                ...res.roles.filter((c) => c.modo === 'bolsa' && c.horasRegalo > 0).map((c) => `${c.horasRegalo} horas al mes de ${c.nombre.toLowerCase()}${c.valorRegalo ? ` (equivalen a ${cop(c.valorRegalo)})` : ''}`),
+                ...String(g.plus || '').split('\n').map((x) => x.trim()).filter(Boolean),
+              ];
+              return lineas.length > 0 && (
+                <div className="fte-plus"><b>Incluido sin costo</b><ul>{lineas.map((l) => <li key={l}>{l}</li>)}</ul></div>
+              );
+            })()}
             <p className="muted" style={{ margin: 0 }}>Valores mensuales antes de IVA. Con IVA: {cop(res.total)} al mes.</p>
           </section>
         </>

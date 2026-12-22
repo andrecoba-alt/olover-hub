@@ -763,3 +763,7 @@ button { cursor: pointer; }
 .fte-cliente .fte-capacidad b { display: block; font-size: 14px; color: var(--ink); }
 .fte-cliente .fte-capacidad small { display: block; font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 2px; }
 .fte-cliente .fte-totales > div { background: #FFFFFF; border-color: #D6E5F8; }
+.fte-bases .field textarea { border: 1px solid #D9D9DE; border-radius: 10px; padding: 10px 12px; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--ink); resize: vertical; }
+.fte-plus { background: #FFFFFF; border: 1px solid #D6E5F8; border-radius: 14px; padding: 12px 16px; font-size: 14px; }
+.fte-plus ul { margin: 6px 0 0; padding-left: 18px; }
+.fte-plus li { margin: 2px 0; }
