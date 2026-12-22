@@ -760,3 +760,6 @@ button { cursor: pointer; }
 .fte-cliente .tabla th { background: #E4EEFB; }
 .fte-cliente .fte-capacidad { font-size: 13px; color: var(--ink-2); }
 .fte-cliente .fte-rolnom { white-space: nowrap; }
+.fte-cliente .fte-capacidad b { display: block; font-size: 14px; color: var(--ink); }
+.fte-cliente .fte-capacidad small { display: block; font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 2px; }
+.fte-cliente .fte-totales > div { background: #FFFFFF; border-color: #D6E5F8; }

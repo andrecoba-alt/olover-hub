@@ -36,7 +36,7 @@ export function escenarioBase() {
           { id: nid(), nombre: 'Videos animados', pide: 17, hace: 20 },
           { id: nid(), nombre: 'Reels', pide: 32, hace: 15 },
         ] },
-      { id: nid(), nombre: 'Copy y contenido digital', modo: 'piezas', valor: '', carga: 'empleado', cargaPct: 38.35, gastos: true, margen: '', fteFijo: 0.5, fteManual: '',
+      { id: nid(), nombre: 'Copy y contenido digital', sumaPiezas: false, modo: 'piezas', valor: '', carga: 'empleado', cargaPct: 38.35, gastos: true, margen: '', fteFijo: 0.5, fteManual: '',
         piezas: [{ id: nid(), nombre: 'Copys', pide: 0, hace: '' }] },
       { id: nid(), nombre: 'Producción audiovisual', modo: 'fijo', valor: 6000000, carga: 'proveedor', cargaPct: 0, gastos: false, margen: '', fteFijo: 1, fteManual: '',
         piezas: [] },
@@ -118,6 +118,7 @@ export function calcular(datos) {
     roles, precio, costo, fte, utilidad, iva, total: precio + iva,
     margenReal: precio > 0 ? utilidad / precio : 0,
     utilidadNeta: utilidad * (1 - (Number(g.renta) || 0) / 100),
+    piezas: roles.reduce((t, r, i) => t + (r.modo === 'piezas' && datos.roles[i].sumaPiezas !== false ? r.totalPiezas : 0), 0),
     anual: precio * meses, horas: roles.reduce((s, r) => s + r.horas, 0),
     gastosFte: (Number(g.gastos) || 0) / reparto, reparto, crece: reparto > base + 1e-9,
   };

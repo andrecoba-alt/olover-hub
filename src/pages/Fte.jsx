@@ -216,6 +216,7 @@ export default function Fte() {
                   <summary>Más ajustes de este rol</summary>
                   <div className="row-inline wrap" style={{ gap: 16, marginTop: 10 }}>
                     <label className="field" style={{ width: 200 }}>Margen propio (vacío = {g.margen} %)<div className="con-unidad"><Num label="Margen propio" value={r.margen} onChange={(v) => setRol(r.id, (x) => ({ ...x, margen: v }))} /><span>%</span></div></label>
+                    <label className="row-inline" style={{ fontSize: 14 }}><input type="checkbox" checked={r.sumaPiezas !== false} onChange={(e) => setRol(r.id, (x) => ({ ...x, sumaPiezas: e.target.checked }))} /> Sus piezas suman en el total que ve el cliente</label>
                     <label className="row-inline" style={{ fontSize: 14 }}><input type="checkbox" checked={!!r.gastos} onChange={(e) => setRol(r.id, (x) => ({ ...x, gastos: e.target.checked }))} /> Lleva su parte de gastos generales</label>
                     <div className="row-inline" style={{ marginLeft: 'auto' }}>
                       <button type="button" className="btn btn-light btn-sm" disabled={i === 0} onClick={() => cambiar((d) => { [d.roles[i - 1], d.roles[i]] = [d.roles[i], d.roles[i - 1]]; return d; })}>↑ Subir</button>
@@ -260,6 +261,11 @@ export default function Fte() {
           <section className="block card fte-cliente">
             <span className="eyebrow">Así lo vería el cliente</span>
             <h3>Equipo dedicado{cliente ? ` para ${cliente}` : ''}</h3>
+            <div className="fte-totales">
+              <div><small>Piezas al mes</small><b>{res.piezas.toLocaleString('es-CO')}</b><small>Desde cero, adaptaciones y formatos, todo incluido</small></div>
+              <div><small>Equipo dedicado</small><b>{f2(res.fte)} FTE</b><small>{Math.round(res.horas).toLocaleString('es-CO')} horas al mes</small></div>
+              <div><small>Fee mensual antes de IVA</small><b>{cop(res.precio)}</b><small>Con IVA: {cop(res.total)}</small></div>
+            </div>
             <p className="muted" style={{ margin: 0 }}>Un FTE es una persona de tiempo completo ({g.horas} horas al mes). El fee paga la capacidad del equipo, medida en FTE por rol; cada mes se reportan las horas usadas y las piezas entregadas.</p>
             <div className="tabla-wrap">
               <table className="tabla">
@@ -268,13 +274,18 @@ export default function Fte() {
                   {res.roles.filter((c) => c.fte > 0).map((c) => (
                     <tr key={c.id}>
                       <td className="fte-rolnom"><b>{c.nombre}</b></td><td className="num">{f2(c.fte)} FTE</td><td className="num">{Math.round(c.horas)}</td>
-                      <td className="fte-capacidad">{c.modo === 'piezas' && c.totalPiezas ? c.piezas.filter((p) => Number(p.pide) > 0).map((p) => `${p.pide} ${p.nombre.toLowerCase()}`).join(' · ') : 'Disponibilidad'}</td>
+                      <td className="fte-capacidad">{c.modo === 'piezas' && c.totalPiezas ? (
+                        <>
+                          <b>{c.totalPiezas.toLocaleString('es-CO')} {actual.datos.roles.find((x) => x.id === c.id)?.sumaPiezas === false ? 'textos al mes (para las mismas piezas)' : 'piezas al mes'}</b>
+                          <small>{c.piezas.filter((p) => Number(p.pide) > 0).map((p) => `${p.pide} ${p.nombre.toLowerCase()}`).join(' · ')}</small>
+                        </>
+                      ) : 'Disponibilidad'}</td>
                       <td className="num">{cop(c.tarifaFte)}</td><td className="num">{cop(c.precio)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="fila-total"><td>Total</td><td className="num">{f2(res.fte)} FTE</td><td className="num">{Math.round(res.horas)}</td><td /><td /><td className="num">{cop(res.precio)}</td></tr>
+                  <tr className="fila-total"><td>Total</td><td className="num">{f2(res.fte)} FTE</td><td className="num">{Math.round(res.horas)}</td><td className="fte-capacidad"><b>{res.piezas.toLocaleString('es-CO')} piezas al mes</b></td><td /><td className="num">{cop(res.precio)}</td></tr>
                 </tfoot>
               </table>
             </div>
