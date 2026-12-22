@@ -769,3 +769,10 @@ button { cursor: pointer; }
 .fte-plus li { margin: 2px 0; }
 .fte-sin-guardar { position: fixed; right: 24px; bottom: 24px; z-index: 55; display: flex; align-items: center; gap: 12px; background: #FFFFFF; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 10px 16px; box-shadow: 0 12px 32px rgba(16,21,35,0.18); font-size: 13px; font-weight: 600; }
 .fte-ayuda { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.fte-resultado .fte-util { background: #EEF4D9; }
+.fte-cabe { margin: 0; font-size: 13px; color: var(--ink-2); background: #EEF6FF; border-radius: 10px; padding: 8px 12px; flex: 1; }
+.fte-cabe.no { background: #FFF4E0; color: #9A5B00; }
+.fte-textarea { border: 1px solid #D9D9DE; border-radius: 10px; padding: 10px 12px; font-size: 14px; resize: vertical; }
+.fte-rol .chip { font-size: 12px; }
+.fte-dif-bajo { color: #B4531A; font-weight: 600; }
+.fte-dif-alto { color: var(--blue); font-weight: 600; }
