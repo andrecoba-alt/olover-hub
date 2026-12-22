@@ -101,7 +101,7 @@ export default function Fte() {
         <div>
           <span className="eyebrow">Clientes</span>
           <h1>Calculadora FTE</h1>
-          <p>Escribe cuántas piezas pide el cliente al mes y cuántas hace una persona. La calculadora te dice cuántas personas de tiempo completo (FTE) necesitas por rol, cuánto cuestan y en cuánto venderlas con tu margen.</p>
+          <p>Escribe cuántas piezas pide el cliente al mes y cuántas hace una persona en un día. La calculadora te dice cuántas personas de tiempo completo (FTE) necesitas por rol, cuánto cuestan y en cuánto venderlas con tu margen.</p>
         </div>
       </header>
       {error && <div className="alert" role="alert">{error}</div>}
@@ -143,6 +143,7 @@ export default function Fte() {
             <h3>Bases del cálculo</h3>
             <div className="fte-bases">
               <label className="field">Horas facturables de 1 FTE al mes<Num label="Horas al mes" value={g.horas} onChange={(v) => setG('horas', v)} /><em>Jornada 2027: 42 h a la semana. Dejamos 160 h productivas.</em></label>
+              <label className="field">Días hábiles al mes<Num label="Días hábiles" value={g.dias ?? 20} onChange={(v) => setG('dias', v)} /><em>Ya sin festivos. Lo que hace cada persona al día se multiplica por estos días.</em></label>
               <label className="field">Colchón por ajustes y reprocesos<div className="con-unidad"><Num label="Colchón %" value={g.ajustes} onChange={(v) => setG('ajustes', v)} /><span>%</span></div><em>Tiempo extra que se va en rondas de ajustes. Sube los FTE de los roles por piezas.</em></label>
               <label className="field">Margen que quieres ganar<div className="con-unidad"><Num label="Margen %" value={g.margen} onChange={(v) => setG('margen', v)} /><span>%</span></div><em>Sobre el precio de venta. 30 % = de cada $100 que paga el cliente, $30 son utilidad.</em></label>
               <label className="field">Gastos generales del estudio al mes<DineroInput ariaLabel="Gastos generales al mes" value={g.gastos} onChange={(v) => setG('gastos', v)} /><em>Presupuesto 2027: administración, contabilidad, impuestos locales, 4×1000 y software (sin tu sueldo, que va en Dirección creativa).</em></label>
@@ -196,20 +197,22 @@ export default function Fte() {
                 {r.modo === 'piezas' && (
                   <div className="tabla-wrap">
                     <table className="tabla fte-piezas">
-                      <thead><tr><th>Pieza</th><th className="num">El cliente pide al mes</th><th className="num">1 persona hace al mes</th><th className="num">FTE</th><th aria-label="Quitar" /></tr></thead>
+                      <thead><tr><th>Pieza</th><th className="num">El cliente pide al mes</th><th className="num">1 persona hace al día</th><th className="num">Días de trabajo</th><th className="num">FTE</th><th aria-label="Quitar" /></tr></thead>
                       <tbody>
                         {r.piezas.map((p, j) => (
                           <tr key={p.id}>
                             <td><input aria-label="Nombre de la pieza" value={p.nombre} onChange={(e) => setRol(r.id, (x) => ({ ...x, piezas: x.piezas.map((y) => (y.id === p.id ? { ...y, nombre: e.target.value } : y)) }))} /></td>
                             <td className="num"><Num label="Piezas que pide" ancho={90} value={p.pide} onChange={(v) => setRol(r.id, (x) => ({ ...x, piezas: x.piezas.map((y) => (y.id === p.id ? { ...y, pide: v } : y)) }))} /></td>
-                            <td className="num"><Num label="Piezas que hace una persona" ancho={90} value={p.hace} onChange={(v) => setRol(r.id, (x) => ({ ...x, piezas: x.piezas.map((y) => (y.id === p.id ? { ...y, hace: v } : y)) }))} /></td>
+                            <td className="num"><Num step={0.25} label="Piezas que hace una persona al día" ancho={90} value={c.piezas[j]?.haceDia ? Math.round(c.piezas[j].haceDia * 100) / 100 : (p.haceDia ?? '')} onChange={(v) => setRol(r.id, (x) => ({ ...x, piezas: x.piezas.map((y) => (y.id === p.id ? { ...y, haceDia: v, hace: '' } : y)) }))} /></td>
+                            <td className="num">{c.piezas[j]?.dias ? `${f2(c.piezas[j].dias)} días` : '—'}</td>
                             <td className="num">{f2(c.piezas[j]?.fte)}</td>
                             <td><button type="button" className="icon-btn" aria-label="Quitar pieza" onClick={() => setRol(r.id, (x) => ({ ...x, piezas: x.piezas.filter((y) => y.id !== p.id) }))}>×</button></td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
-                    <button type="button" className="chip-add" onClick={() => setRol(r.id, (x) => ({ ...x, piezas: [...x.piezas, { id: nid(), nombre: 'Otra pieza', pide: 0, hace: '' }] }))}>+ Tipo de pieza</button>
+                    <button type="button" className="chip-add" onClick={() => setRol(r.id, (x) => ({ ...x, piezas: [...x.piezas, { id: nid(), nombre: 'Otra pieza', pide: 0, haceDia: '' }] }))}>+ Tipo de pieza</button>
+                    <p className="fte-ayuda">Cómo se lee: si el cliente pide 20 y una persona hace 4 al día, son 5 días de trabajo. Con {g.dias || 20} días hábiles al mes, 5 días son {f2(5 / (Number(g.dias) || 20))} FTE. Una pieza que toma un día entero se escribe 1; una que toma medio día, 2; una que toma dos días, 0,5.</p>
                   </div>
                 )}
 
@@ -233,7 +236,7 @@ export default function Fte() {
                     ) : <b>{f2(c.fte)}</b>}
                     <span>{r.modo === 'piezas' ? (r.fteManual === '' ? 'Redondeado hacia arriba. Escribe otro número si quieres.' : <button type="button" className="btn-link" onClick={() => setRol(r.id, (x) => ({ ...x, fteManual: '' }))}>Volver al calculado ({f2(Math.ceil(c.necesario / 0.05 - 1e-9) * 0.05)})</button>) : `${Math.round(c.horas)} h al mes`}</span>
                   </div>
-                  <div><small>Equipo</small><b className="fte-equipo">{equipoTexto(c)}</b><span>{r.modo === 'piezas' && c.fte > 0 ? `${Math.round(c.horas)} h al mes · cada persona ≈ ${Math.round(c.totalPiezas / c.fte)} al mes (${f2(c.totalPiezas / c.fte / 20)} al día)` : ''}</span></div>
+                  <div><small>Equipo</small><b className="fte-equipo">{equipoTexto(c)}</b><span>{r.modo === 'piezas' && c.fte > 0 ? `${Math.round(c.horas)} h al mes · cada persona ≈ ${Math.round(c.totalPiezas / c.fte)} al mes (${f2(c.totalPiezas / c.fte / (Number(g.dias) || 20))} al día)` : ''}</span></div>
                   <div><small>Costo de 1 FTE</small><b>{cop(c.costoFte)}</b><span>{cop(c.costoPersona)} persona{c.gastosFte ? ` + ${cop(c.gastosFte)} gastos` : ''}</span></div>
                   <div className="fte-precio"><small>Tarifa de 1 FTE</small><b>{cop(c.tarifaFte)}</b><span>Valor del rol: <b>{cop(c.precio)}</b>{c.porPieza ? ` · ${cop(Math.round(c.porPieza / 1000) * 1000)} por pieza` : ''}</span></div>
                 </div>
@@ -316,7 +319,7 @@ export default function Fte() {
                       <td className="fte-capacidad">{c.modo === 'bolsa' ? '—' : (
                         <>
                           <b>{Number(g.horas) || 0} h</b>
-                          {c.modo === 'piezas' && c.fte > 0 && c.totalPiezas > 0 && <small>≈ {Math.round(c.totalPiezas / c.fte)} {actual.datos.roles.find((x) => x.id === c.id)?.sumaPiezas === false ? 'textos' : 'piezas'} · {f2(c.totalPiezas / c.fte / 20)} al día</small>}
+                          {c.modo === 'piezas' && c.fte > 0 && c.totalPiezas > 0 && <small>≈ {Math.round(c.totalPiezas / c.fte)} {actual.datos.roles.find((x) => x.id === c.id)?.sumaPiezas === false ? 'textos' : 'piezas'} · {f2(c.totalPiezas / c.fte / (Number(g.dias) || 20))} al día</small>}
                         </>
                       )}</td>
                       <td className="num">{c.modo === 'bolsa' ? '—' : cop(c.tarifaFte)}</td><td className="num">{cop(c.precio)}</td>

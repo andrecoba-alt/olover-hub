@@ -1,5 +1,5 @@
 // Calculadora FTE (equivalente de tiempo completo).
-// Piezas al mes que pide el cliente ÷ piezas que hace una persona al mes = FTE de ese rol.
+// Piezas al mes que pide el cliente ÷ (piezas que hace una persona al día × días hábiles del mes) = FTE de ese rol.
 // Costo de 1 FTE = valor mensual de la persona × (1 + carga de prestaciones y seguridad social)
 //                  + su parte de los gastos generales del estudio.
 // Tarifa por FTE = costo ÷ (1 − margen).
@@ -22,7 +22,7 @@ export const nid = () => `${Date.now().toString(36)}${(n++).toString(36)}`;
 export function escenarioBase() {
   return {
     general: {
-      horas: 160, ajustes: 15, margen: 30, iva: 19, renta: 35, meses: 12, paso: 0.05,
+      horas: 160, dias: 20, ajustes: 15, margen: 30, iva: 19, renta: 35, meses: 12, paso: 0.05,
       gastos: 23642347, fteEstudio: 4.5, plus: '',
     },
     roles: [
@@ -70,17 +70,28 @@ function calcularBolsa(r, g) {
   };
 }
 
+// Días hábiles de un mes (ya sin festivos). Lo que hace una persona se escribe por día.
+export const diasMes = (g) => Number(g.dias) || 20;
+// Piezas que hace una persona en un día. Los escenarios viejos guardaban «al mes» (con 20 días).
+export const haceAlDia = (p, g) => {
+  if (p.haceDia !== undefined && p.haceDia !== '' && p.haceDia !== null) return Number(p.haceDia) || 0;
+  const m = Number(p.hace);
+  return m > 0 ? m / 20 : 0;
+};
+
 export function calcularRol(r, g) {
   if (r.modo === 'bolsa') return calcularBolsa(r, g);
   const ajustes = (Number(g.ajustes) || 0) / 100;
   const paso = Number(g.paso) || 0.05;
   let base = 0; let faltan = [];
   const piezas = (r.piezas || []).map((p) => {
-    const pide = Number(p.pide) || 0; const hace = num(p.hace);
+    const pide = Number(p.pide) || 0;
+    const dia = haceAlDia(p, g);
+    const hace = dia > 0 ? dia * diasMes(g) : 0;
     const fte = pide > 0 && hace > 0 ? pide / hace : 0;
-    if (pide > 0 && !(hace > 0)) faltan.push(`cuántas ${p.nombre.toLowerCase()} hace una persona al mes`);
+    if (pide > 0 && !(hace > 0)) faltan.push(`cuántas ${p.nombre.toLowerCase()} hace una persona al día`);
     base += fte;
-    return { ...p, fte };
+    return { ...p, fte, haceDia: dia, dias: dia > 0 ? pide / dia : 0 };
   });
   const totalPiezas = piezas.reduce((s, p) => s + (Number(p.pide) || 0), 0);
   const necesario = r.modo === 'fijo' ? Number(r.fteFijo) || 0 : base * (1 + ajustes);
