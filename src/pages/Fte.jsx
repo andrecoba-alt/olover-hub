@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { cop, fechaLarga } from '../lib/moneda.js';
 import DineroInput from '../components/DineroInput.jsx';
-import { CARGAS, calcular, equipoTexto, escenarioBase, nid, normalizar, personaVacia, proveedorVacio } from '../lib/fte.js';
+import { CARGAS, calcular, equipoTexto, escenarioBase, integrante, nid, normalizar, personaVacia, proveedorVacio } from '../lib/fte.js';
 
 const f2 = (x) => (Math.round((Number(x) || 0) * 100) / 100).toLocaleString('es-CO', { maximumFractionDigits: 2 });
 const pct = (x) => `${Math.round((Number(x) || 0) * 100)} %`;
@@ -61,6 +61,7 @@ export default function Fte() {
   const cambiar = (fn) => { setActual((a) => ({ ...a, datos: fn(structuredClone(a.datos)) })); setSucio(true); };
   const setG = (k, v) => cambiar((d) => { d.general[k] = v; return d; });
   const setRol = (id, fn) => cambiar((d) => { d.roles = d.roles.map((r) => (r.id === id ? fn({ ...r }) : r)); return d; });
+  const setPersona = (rid, pid, campos) => setRol(rid, (x) => ({ ...x, personas: x.personas.map((y) => (y.id === pid ? { ...y, ...campos } : y)) }));
   const setPieza = (rid, pid, campos) => setRol(rid, (x) => ({ ...x, piezas: x.piezas.map((y) => (y.id === pid ? { ...y, ...campos } : y)) }));
 
   const guardar = async () => {
@@ -84,7 +85,7 @@ export default function Fte() {
   };
   const duplicar = () => {
     const d = structuredClone(actual.datos);
-    d.roles = d.roles.map((r) => ({ ...r, id: nid(), piezas: (r.piezas || []).map((p) => ({ ...p, id: nid() })) }));
+    d.roles = d.roles.map((r) => ({ ...r, id: nid(), personas: (r.personas || []).map((p) => ({ ...p, id: nid() })), piezas: (r.piezas || []).map((p) => ({ ...p, id: nid() })) }));
     setActual({ nombre: `${actual.nombre} (copia)`, cliente_id: actual.cliente_id, datos: d }); setSucio(true);
     setAviso('Copia lista. Guárdala para no perderla.');
   };
@@ -172,7 +173,6 @@ export default function Fte() {
 
           {actual.datos.roles.map((r, i) => {
             const c = res.roles.find((x) => x.id === r.id);
-            const tipo = CARGAS.find((x) => x.id === r.carga);
             const mover = (
               <details className="fte-mas">
                 <summary>Más ajustes</summary>
@@ -219,23 +219,41 @@ export default function Fte() {
               <section key={r.id} className="block card fte-rol">
                 <div className="row-inline wrap between">
                   <input className="fte-nombre" aria-label="Nombre del rol" value={r.nombre} onChange={(e) => setRol(r.id, (x) => ({ ...x, nombre: e.target.value }))} />
-                  <span className="chip">{equipoTexto(c.dedicacion)}</span>
+                  <span className="chip">{equipoTexto(c.dedicacion)}{(() => { const em = c.personas.filter((p) => p.carga === 'empleado').reduce((t, p) => t + p.dedicacion, 0); const co = c.personas.filter((p) => p.carga === 'contratista').reduce((t, p) => t + p.dedicacion, 0); return em && co ? ` · ${f2(em)} con prestaciones, ${f2(co)} contratista` : ''; })()}</span>
                 </div>
 
-                <div className="fte-bases">
-                  <label className="field">Dedicación al cliente (FTE)<Num step={0.05} label="Dedicación" value={r.dedicacion} onChange={(v) => setRol(r.id, (x) => ({ ...x, dedicacion: v }))} /><em>1 = una persona de tiempo completo · 0,5 = medio tiempo · 2 = dos personas.</em></label>
-                  <label className="field">Valor mensual de 1 persona<DineroInput ariaLabel={`Valor mensual ${r.nombre}`} placeholder="Escríbelo" value={r.valor} onChange={(v) => setRol(r.id, (x) => ({ ...x, valor: v }))} /><em>Salario o lo que factura al mes, por tiempo completo.</em></label>
-                  <label className="field">Vinculación
-                    <select value={r.carga} onChange={(e) => { const t = CARGAS.find((x) => x.id === e.target.value); setRol(r.id, (x) => ({ ...x, carga: t.id, cargaPct: t.pct })); }}>
-                      {CARGAS.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
-                    </select>
-                    <em>{tipo?.ayuda}</em>
-                  </label>
-                  <label className="field">Prestaciones y seguridad social<div className="con-unidad"><Num step={0.01} label="Carga %" value={r.cargaPct} onChange={(v) => setRol(r.id, (x) => ({ ...x, cargaPct: v }))} /><span>%</span></div><em>Se suma al valor mensual.</em></label>
+                <div className="tabla-wrap">
+                  <table className="tabla fte-piezas fte-personas">
+                    <thead><tr><th>Persona</th><th className="num">Dedicación</th><th className="num">Valor mensual (tiempo completo)</th><th>Vinculación</th><th className="num">Prestaciones</th><th className="num">Te cuesta</th><th aria-label="Quitar" /></tr></thead>
+                    <tbody>
+                      {(r.personas || []).map((p, k) => {
+                        const cp = c.personas?.find((x) => x.id === p.id);
+                        return (
+                          <tr key={p.id}>
+                            <td><input aria-label="Nombre o etiqueta" placeholder={`Persona ${k + 1}`} value={p.nombre || ''} onChange={(e) => setPersona(r.id, p.id, { nombre: e.target.value })} /></td>
+                            <td className="num"><Num step={0.05} label="Dedicación" ancho={80} value={p.dedicacion} onChange={(v) => setPersona(r.id, p.id, { dedicacion: v })} /></td>
+                            <td className="num"><DineroInput ariaLabel="Valor mensual" placeholder="Escríbelo" value={p.valor} onChange={(v) => setPersona(r.id, p.id, { valor: v })} /></td>
+                            <td>
+                              <select aria-label="Vinculación" value={p.carga} onChange={(e) => { const t = CARGAS.find((x) => x.id === e.target.value); setPersona(r.id, p.id, { carga: t.id, cargaPct: t.pct }); }}>
+                                {CARGAS.map((t) => <option key={t.id} value={t.id}>{t.corto}</option>)}
+                              </select>
+                            </td>
+                            <td className="num"><div className="con-unidad"><Num step={0.01} label="Prestaciones %" ancho={80} value={p.cargaPct} onChange={(v) => setPersona(r.id, p.id, { cargaPct: v })} /><span>%</span></div></td>
+                            <td className="num">{cp ? cop(cp.costo) : '—'}</td>
+                            <td><button type="button" className="icon-btn" aria-label="Quitar persona" disabled={(r.personas || []).length < 2} onClick={() => setRol(r.id, (x) => ({ ...x, personas: x.personas.filter((y) => y.id !== p.id) }))}>×</button></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="row-inline wrap" style={{ gap: 10 }}>
+                  <button type="button" className="chip-add" onClick={() => setRol(r.id, (x) => { const u = x.personas?.[x.personas.length - 1]; return { ...x, personas: [...(x.personas || []), integrante(u?.valor ?? '', u?.carga ?? 'empleado')] }; })}>+ Persona</button>
+                  <small className="muted">Dedicación: 1 = tiempo completo · 0,5 = medio tiempo. Prestaciones: con «empleado» se suman prima, cesantías, vacaciones, pensión, caja y ARL (38,35 % si la empresa está exonerada de salud y parafiscales; 51,85 % si no). Confírmalo con Manu.</small>
                 </div>
 
                 <div className="fte-resultado">
-                  <div><small>Te cuesta al mes</small><b>{cop(c.costo)}</b><span>{cop(c.costoPersona)} {r.carga === 'empleado' ? 'sueldo + prestaciones' : 'su valor mensual'}{c.gastosRol ? ` + ${cop(c.gastosRol)} gastos del estudio` : ''}{c.noFacturable ? ` + ${cop(c.noFacturable)} tiempo no facturable` : ''}</span></div>
+                  <div><small>Te cuesta al mes</small><b>{cop(c.costo)}</b><span>{cop(c.costoPersona)} personas{c.gastosRol ? ` + ${cop(c.gastosRol)} gastos del estudio` : ''}{c.noFacturable ? ` + ${cop(c.noFacturable)} tiempo no facturable` : ''}</span></div>
                   <div className="fte-precio"><small>Valor para el cliente</small><b>{cop(c.precio)}</b><span>{c.dedicacion > 0 ? `${cop(c.tarifaFte)} por persona de tiempo completo` : ''}</span></div>
                   <div className="fte-util"><small>Utilidad</small><b>{cop(c.utilidad)}</b><span>{c.dedicacion > 0 ? `${cop(c.utilidadPorPersona)} por persona · ${pct(c.margen)}` : ''}</span></div>
                   <div><small>Piezas al mes</small><b>{c.totalPiezas ? c.totalPiezas.toLocaleString('es-CO') : '—'}</b><span>{c.totalPiezas ? `${mil(c.porPieza)} cada una · ${Math.round(c.porPersonaMes)} por persona (${f2(c.porPersonaMes / dias)} al día)` : 'Sin piezas: es disponibilidad'}</span></div>

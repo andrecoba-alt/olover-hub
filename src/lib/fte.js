@@ -8,11 +8,11 @@
 // Los proveedores externos (como el productor audiovisual) van aparte: un valor fijo al mes por unas horas incluidas.
 
 export const CARGAS = [
-  { id: 'empleado', nombre: 'Empleado con prestaciones y seguridad social', pct: 38.35,
+  { id: 'empleado', nombre: 'Empleado con prestaciones y seguridad social', corto: 'Con prestaciones (empleado)', pct: 38.35,
     ayuda: 'Prima 8,33 % + cesantías 8,33 % + intereses 1 % + vacaciones 4,17 % + pensión 12 % + caja 4 % + ARL 0,52 %. Supone que la empresa está exonerada de salud y parafiscales (sueldos de menos de 10 salarios mínimos). Si no lo está, súbelo a 51,85 %. Confírmalo con Manu.' },
-  { id: 'contratista', nombre: 'Contratista (su seguridad social ya va en su valor)', pct: 0,
+  { id: 'contratista', nombre: 'Contratista (su seguridad social ya va en su valor)', corto: 'Contratista', pct: 0,
     ayuda: 'La persona paga su propia seguridad social con lo que factura.' },
-  { id: 'incluido', nombre: 'El valor ya incluye todo', pct: 0,
+  { id: 'incluido', nombre: 'El valor ya incluye todo', corto: 'El valor ya incluye todo', pct: 0,
     ayuda: 'Usa esto si el valor que escribiste ya es el costo total para la empresa.' },
 ];
 
@@ -31,8 +31,19 @@ export const haceAlDia = (p) => {
   return m > 0 ? m / 20 : 0;
 };
 
+// Cada rol del equipo tiene una o varias personas, cada una con su dedicación, su valor y su vinculación
+// (por ejemplo, 2 animadores con prestaciones y 1 contratista).
+export function integrante(valor = '', carga = 'empleado', dedicacion = 1, nombre = '') {
+  const t = CARGAS.find((x) => x.id === carga) || CARGAS[0];
+  return { id: nid(), nombre, dedicacion, valor, carga: t.id, cargaPct: t.pct };
+}
+export const personasDe = (r) => (Array.isArray(r.personas) && r.personas.length
+  ? r.personas
+  : [{ id: `${r.id}-p`, nombre: '', dedicacion: Number(r.dedicacion) || 0, valor: r.valor, carga: r.carga || 'empleado', cargaPct: r.cargaPct ?? 38.35 }]);
+export const dedicacionDe = (r) => personasDe(r).reduce((s, p) => s + (Number(p.dedicacion) || 0), 0);
+
 export function personaVacia(nombre = 'Nueva persona') {
-  return { id: nid(), tipo: 'equipo', nombre, valor: '', carga: 'empleado', cargaPct: 38.35, dedicacion: 1, gastos: true, margen: '', sumaPiezas: true,
+  return { id: nid(), tipo: 'equipo', nombre, personas: [integrante()], gastos: true, margen: '', sumaPiezas: true,
     piezas: [{ id: nid(), nombre: 'Piezas', pide: 0, haceDia: '' }] };
 }
 export function proveedorVacio(nombre = 'Proveedor') {
@@ -45,11 +56,11 @@ export function escenarioBase() {
   return {
     general: { horas: 160, dias: 20, ajustes: 15, utilizacion: 90, margen: 30, iva: 19, renta: 35, meses: 12, gastos: 23642347, fteEstudio: 6, parteGastos: '', plus: '' },
     roles: [
-      { ...personaVacia('Diseño gráfico'), valor: 3794000, dedicacion: 2, piezas: [P('Posts y piezas desde cero', 60, 4), P('Adaptaciones', 40, 12)] },
-      { ...personaVacia('Animación y edición de video'), valor: 4878000, dedicacion: 2, piezas: [P('Reels', 45, 2), P('Adaptaciones de video', 30, 6)] },
-      { ...personaVacia('Copy y contenido digital'), dedicacion: 1, sumaPiezas: false, piezas: [P('Copys y guiones', 60, 4)] },
+      { ...personaVacia('Diseño gráfico'), personas: [integrante(3794000, 'empleado'), integrante(3794000, 'contratista')], piezas: [P('Posts y piezas desde cero', 60, 4), P('Adaptaciones', 40, 12)] },
+      { ...personaVacia('Animación y edición de video'), personas: [integrante(4878000, 'empleado'), integrante(4878000, 'empleado')], piezas: [P('Reels', 45, 2), P('Adaptaciones de video', 30, 6)] },
+      { ...personaVacia('Copy y contenido digital'), personas: [integrante('', 'empleado')], sumaPiezas: false, piezas: [P('Copys y guiones', 60, 4)] },
       { ...proveedorVacio('Producción audiovisual'), valor: 6000000, horasBolsa: 20, horasRegalo: 4, tarifaHora: 450000 },
-      { ...personaVacia('Dirección creativa y cuenta'), valor: 11547965, carga: 'incluido', cargaPct: 0, dedicacion: 0.5, gastos: false, piezas: [] },
+      { ...personaVacia('Dirección creativa y cuenta'), personas: [integrante(11547965, 'incluido', 0.5)], gastos: false, piezas: [] },
     ],
   };
 }
@@ -58,21 +69,29 @@ export function escenarioBase() {
 export function normalizar(datos) {
   const d = structuredClone(datos);
   d.general = { ...escenarioBase().general, ...(d.general || {}) };
-  d.roles = (d.roles || []).map((r) => {
+  d.roles = (d.roles || []).map((r0) => {
+    const r = migrarModo(r0, d.general);
+    if (r.tipo !== 'equipo') return r;
+    return { ...r, personas: personasDe(r).map((p) => ({ ...p })) };
+  });
+  return d;
+}
+
+function migrarModo(r, general) {
+  {
     if (r.tipo) return r;
     if (r.modo === 'bolsa') return { ...r, tipo: 'proveedor' };
     let ded = 1;
     if (r.modo === 'fijo') ded = Number(r.fteFijo) || 0;
     else if (Number.isFinite(num(r.fteManual))) ded = num(r.fteManual);
     else {
-      const g = d.general;
+      const g = general;
       const base = (r.piezas || []).reduce((s, p) => { const dia = haceAlDia(p); return s + (dia > 0 ? (Number(p.pide) || 0) / dia : 0); }, 0) / diasMes(g);
       ded = arriba(base * (1 + (Number(g.ajustes) || 0) / 100));
     }
     const carga = r.carga === 'proveedor' ? 'incluido' : r.carga;
     return { ...r, tipo: 'equipo', dedicacion: Math.round(ded * 100) / 100, carga, piezas: r.piezas || [] };
-  });
-  return d;
+  }
 }
 
 function piezasDe(r, g) {
@@ -103,7 +122,7 @@ export function calcular(datosCrudos) {
   const margenDe = (r) => (Number.isFinite(num(r.margen)) ? num(r.margen) : Number(g.margen) || 0) / 100;
 
   // Gastos generales: este cliente asume una parte, según cuánto del equipo del estudio ocupa (o el % que escribas).
-  const fteConGastos = datos.roles.reduce((s, r) => s + (r.tipo === 'equipo' && r.gastos ? Number(r.dedicacion) || 0 : 0), 0);
+  const fteConGastos = datos.roles.reduce((s, r) => s + (r.tipo === 'equipo' && r.gastos ? dedicacionDe(r) : 0), 0);
   const fteEstudio = Number(g.fteEstudio) || 0;
   const parteAuto = fteEstudio > 0 ? Math.min(1, fteConGastos / fteEstudio) : 1;
   const parteManual = num(g.parteGastos);
@@ -124,11 +143,15 @@ export function calcular(datosCrudos) {
         piezas: [], totalPiezas: 0, faltan: valor > 0 ? [] : ['lo que te cuesta al mes'],
       };
     }
-    const ded = Number(r.dedicacion) || 0;
-    const valor = Number(r.valor) || 0;
-    const carga = (Number(r.cargaPct) || 0) / 100;
-    const costoPersona1 = valor * (1 + carga); // una persona de tiempo completo
-    const costoPersona = costoPersona1 * ded;
+    const personas = personasDe(r).map((p) => {
+      const pd = Number(p.dedicacion) || 0; const v = Number(p.valor) || 0;
+      const costo1 = v * (1 + (Number(p.cargaPct) || 0) / 100);
+      return { ...p, dedicacion: pd, valor: v, costo1, costo: costo1 * pd };
+    });
+    const ded = personas.reduce((t, p) => t + p.dedicacion, 0);
+    const costoPersona = personas.reduce((t, p) => t + p.costo, 0);
+    const costoPersona1 = ded > 0 ? costoPersona / ded : 0; // promedio de una persona de tiempo completo
+    const valor = ded > 0 ? personas.reduce((t, p) => t + p.valor * p.dedicacion, 0) / ded : 0;
     const gastosRol = r.gastos && fteConGastos > 0 ? gastosCliente * (ded / fteConGastos) : 0;
     // Tiempo no facturable: nadie trabaja el 100 % para el cliente (reuniones internas, incapacidades, tiempos muertos).
     // Con 90 % de utilización, el costo se divide entre 0,90 para cubrir ese 10 %.
@@ -139,10 +162,10 @@ export function calcular(datosCrudos) {
     const pz = piezasDe(r, g);
     const diasDisponibles = ded * dias;
     const faltan = [];
-    if (!(valor > 0) && ded > 0) faltan.push('el valor mensual de la persona');
+    if (personas.some((p) => p.dedicacion > 0 && !(p.valor > 0))) faltan.push('el valor mensual de cada persona');
     pz.piezas.filter((p) => p.falta).forEach((p) => faltan.push(`cuántas ${p.nombre.toLowerCase()} hace una persona al día`));
     return {
-      id: r.id, nombre: r.nombre, tipo: 'equipo', dedicacion: ded, horas: ded * (Number(g.horas) || 0),
+      id: r.id, nombre: r.nombre, tipo: 'equipo', dedicacion: ded, personas, horas: ded * (Number(g.horas) || 0),
       costoPersona1, costoPersona, gastosRol, noFacturable, costo, precio, utilidad: precio - costo, margen: m,
       tarifaFte: ded > 0 ? precio / ded : 0,
       utilidadPorPersona: ded > 0 ? (precio - costo) / ded : 0,

@@ -776,3 +776,5 @@ button { cursor: pointer; }
 .fte-rol .chip { font-size: 12px; }
 .fte-dif-bajo { color: #B4531A; font-weight: 600; }
 .fte-dif-alto { color: var(--blue); font-weight: 600; }
+.fte-personas select { min-height: 36px; border: 1px solid #D9D9DE; border-radius: 8px; padding: 0 8px; font-size: 13px; background: #FFFFFF; }
+.fte-personas td input[inputmode="numeric"], .fte-personas .dinero-input input { min-height: 36px; }
