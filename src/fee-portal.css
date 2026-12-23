@@ -383,3 +383,4 @@
 .ed-rol-h small { display: block; color: #5D6680; font-size: 12.5px; }
 .ed-rol-f { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 13px; color: #5D6680; }
 .ed-rol-f b { color: #1B2541; }
+.ed-ico { flex: none; width: 36px; height: 36px; border-radius: 11px; background: #F3F6FB; display: grid; place-items: center; }

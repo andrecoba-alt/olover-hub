@@ -150,7 +150,7 @@ export default function EquipoDemo() {
               return (
                 <article key={r.id} className="ed-rol">
                   <div className="ed-rol-h">
-                    <span className="fp-mini-ico" style={{ color: TIPOS[r.tipo]?.color || '#9aa3b2' }}><Ico tipo={r.tipo} /></span>
+                    <span className="ed-ico" style={{ color: TIPOS[r.tipo]?.color || '#9aa3b2' }}><Ico tipo={r.tipo} /></span>
                     <div><b>{r.nombre}</b><small>{n1(r.ded)} FTE · {r.horas} h al mes</small></div>
                   </div>
                   <div className="fp-barra" style={{ marginTop: 12 }}>
