@@ -364,11 +364,11 @@ export default function Fte() {
             <span className="eyebrow">Así lo vería el cliente</span>
             <h3>Equipo dedicado{cliente ? ` para ${cliente}` : ''}</h3>
             <div className="fte-totales">
-              <div><small>Piezas al mes</small><b>{res.piezas.toLocaleString('es-CO')}</b><small>Desde cero, adaptaciones y formatos, todo incluido</small></div>
+              <div><small>Piezas al mes</small><b>{res.piezas.toLocaleString('es-CO')}</b><small>Con adaptaciones y formatos incluidos</small></div>
               <div><small>Equipo dedicado</small><b>{f2(res.fte)} FTE</b><small>{Math.round(res.horas).toLocaleString('es-CO')} horas al mes</small></div>
               <div><small>Fee mensual antes de IVA</small><b>{cop(res.precio)}</b><small>Con IVA: {cop(res.total)}</small></div>
             </div>
-            <p className="muted" style={{ margin: 0 }}>Un FTE es una persona de tiempo completo ({g.horas} horas al mes). El fee paga la capacidad del equipo, medida en FTE por rol; cada mes se reportan las horas usadas y las piezas entregadas. Las cantidades son una capacidad estimada: varían según la tipología y la complejidad de cada pieza.</p>
+            <p className="muted" style={{ margin: 0 }}>Un FTE es una persona de tiempo completo ({g.horas} horas al mes). El fee paga la capacidad del equipo, medida en FTE por rol; cada mes se reportan las horas usadas y las piezas entregadas. Las cantidades son una capacidad estimada: varían según el tipo y la complejidad de cada pieza.</p>
             <div className="tabla-wrap">
               <table className="tabla">
                 <thead><tr><th>Rol</th><th>Equipo</th><th className="num">Horas al mes</th><th>Capacidad estimada</th><th>Una persona al mes</th><th className="num">Valor mensual</th></tr></thead>

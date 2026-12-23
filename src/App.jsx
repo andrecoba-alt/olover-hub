@@ -13,6 +13,7 @@ import Tarifarios, { TarifarioEditor } from './pages/Tarifarios.jsx';
 import Fte from './pages/Fte.jsx';
 import Finanzas from './pages/Finanzas.jsx';
 import Fees, { FeeDetalle, FeePublico } from './pages/Fees.jsx';
+import EquipoDemo from './pages/EquipoDemo.jsx';
 import { supabase } from './lib/supabase.js';
 
 function SoloAdmin({ children }) {
@@ -87,6 +88,8 @@ export default function App() {
   const { pathname } = useLocation();
   // Vista del cliente por enlace privado: no pide iniciar sesión
   if (pathname.startsWith('/fee/')) return <Routes><Route path="/fee/:token" element={<FeePublico />} /></Routes>;
+  // Demo de la plataforma para la propuesta de equipo dedicado (FTE): datos de ejemplo, sin sesión
+  if (pathname.startsWith('/equipo-demo')) return <EquipoDemo />;
   return (
     <AuthGate>
       <Shell />

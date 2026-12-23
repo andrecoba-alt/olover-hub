@@ -374,3 +374,12 @@
 .fp-tar-coin em { font-style: normal; font-size: 10.5px; color: var(--lima); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-top: 2px; }
 .fp-tar-coin.txt { font-size: 10.5px; font-weight: 700; line-height: 1.2; letter-spacing: .02em; color: var(--lima); }
 .fp-tar-cop { grid-column: 1; font-size: 12.5px; font-weight: 600; color: var(--c); }
+
+/* Demo de equipo dedicado (FTE) */
+.ed-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.ed-rol { border: 1px solid #E6E9F0; border-radius: 16px; padding: 16px; background: #FFFFFF; }
+.ed-rol-h { display: flex; align-items: center; gap: 12px; }
+.ed-rol-h b { display: block; font-size: 15px; }
+.ed-rol-h small { display: block; color: #5D6680; font-size: 12.5px; }
+.ed-rol-f { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 13px; color: #5D6680; }
+.ed-rol-f b { color: #1B2541; }
