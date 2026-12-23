@@ -8,20 +8,20 @@ import '../fee-portal.css';
 const n0 = (x) => Math.round(x).toLocaleString('es-CO');
 const n1 = (x) => (Math.round(x * 10) / 10).toLocaleString('es-CO', { maximumFractionDigits: 1 });
 
+// La dedicación sale de la propuesta FTE de Seguros SURA (calculadora del Hub)
 const ROLES = [
   { id: 'dis', nombre: 'Diseño gráfico', tipo: 'diseno', ded: 2, horas: 320 },
   { id: 'ani', nombre: 'Animación y edición de video', tipo: 'animacion', ded: 2.5, horas: 400 },
   { id: 'cop', nombre: 'Copy y contenido digital', tipo: 'copy', ded: 1, horas: 160 },
-  { id: 'dir', nombre: 'Dirección creativa', tipo: 'otro', ded: 0.5, horas: 80 },
-  { id: 'cta', nombre: 'Gestión de cuenta y tráfico', tipo: 'otro', ded: 0.5, horas: 80 },
+  { id: 'cta', nombre: 'Gestión de cuenta y tráfico', tipo: 'otro', ded: 1, horas: 160 },
 ];
 const RODAJE = 24;
 
 // Horas usadas y piezas entregadas por rol, por mes (ejemplo)
 const MESES = [
-  { id: 'oct', nombre: 'octubre', corto: 'oct', usadas: { dis: 296, ani: 371, cop: 144, dir: 76, cta: 74 }, piezas: { dis: 171, ani: 86, cop: 47 }, rodaje: 22 },
-  { id: 'nov', nombre: 'noviembre', corto: 'nov', usadas: { dis: 309, ani: 388, cop: 151, dir: 78, cta: 77 }, piezas: { dis: 182, ani: 90, cop: 49 }, rodaje: 24 },
-  { id: 'dic', nombre: 'diciembre', corto: 'dic', hoy: true, usadas: { dis: 214, ani: 266, cop: 102, dir: 55, cta: 52 }, curso: { dis: 38, ani: 61, cop: 14, dir: 6, cta: 4 }, piezas: { dis: 119, ani: 57, cop: 31 }, rodaje: 14 },
+  { id: 'oct', nombre: 'octubre', corto: 'oct', usadas: { dis: 296, ani: 371, cop: 144, cta: 148 }, piezas: { dis: 171, ani: 86, cop: 47 }, rodaje: 22 },
+  { id: 'nov', nombre: 'noviembre', corto: 'nov', usadas: { dis: 309, ani: 388, cop: 151, cta: 153 }, piezas: { dis: 182, ani: 90, cop: 49 }, rodaje: 24 },
+  { id: 'dic', nombre: 'diciembre', corto: 'dic', hoy: true, usadas: { dis: 214, ani: 266, cop: 102, cta: 104 }, curso: { dis: 38, ani: 61, cop: 14, cta: 9 }, piezas: { dis: 119, ani: 57, cop: 31 }, rodaje: 14 },
 ];
 
 const EMPRESAS = [
