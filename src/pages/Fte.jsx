@@ -148,6 +148,7 @@ export default function Fte() {
               <label className="field">Horas de una persona al mes<Num label="Horas al mes" value={g.horas} onChange={(v) => setG('horas', v)} /><em>Tiempo completo. Dejamos 160 h productivas.</em></label>
               <label className="field">Días hábiles al mes<Num label="Días hábiles" value={g.dias} onChange={(v) => setG('dias', v)} /><em>Ya sin festivos.</em></label>
               <label className="field">Margen que quieres ganar<div className="con-unidad"><Num label="Margen %" value={g.margen} onChange={(v) => setG('margen', v)} /><span>%</span></div><em>Sobre el precio. 30 % = de cada $100 que paga el cliente, $30 son utilidad.</em></label>
+              <label className="field">Tasa de utilización<div className="con-unidad"><Num label="Utilización %" value={g.utilizacion ?? 100} onChange={(v) => setG('utilizacion', v)} /><span>%</span></div><em>Parte del tiempo que de verdad se trabaja para el cliente. Con 90 %, el costo se divide entre 0,90 para cubrir reuniones internas, incapacidades y tiempos muertos. 100 % = sin ajuste.</em></label>
               <label className="field">Colchón para ajustes<div className="con-unidad"><Num label="Colchón %" value={g.ajustes} onChange={(v) => setG('ajustes', v)} /><span>%</span></div><em>Tiempo extra que se va en rondas de ajustes al revisar si las piezas caben.</em></label>
               <label className="field">IVA<div className="con-unidad"><Num label="IVA %" value={g.iva} onChange={(v) => setG('iva', v)} /><span>%</span></div></label>
               <label className="field">Impuesto de renta<div className="con-unidad"><Num label="Renta %" value={g.renta} onChange={(v) => setG('renta', v)} /><span>%</span></div><em>Para ver lo que te queda después de renta.</em></label>
@@ -234,7 +235,7 @@ export default function Fte() {
                 </div>
 
                 <div className="fte-resultado">
-                  <div><small>Te cuesta al mes</small><b>{cop(c.costo)}</b><span>{cop(c.costoPersona)} {r.carga === 'empleado' ? 'sueldo + prestaciones' : 'su valor mensual'}{c.gastosRol ? ` + ${cop(c.gastosRol)} gastos del estudio` : ''}</span></div>
+                  <div><small>Te cuesta al mes</small><b>{cop(c.costo)}</b><span>{cop(c.costoPersona)} {r.carga === 'empleado' ? 'sueldo + prestaciones' : 'su valor mensual'}{c.gastosRol ? ` + ${cop(c.gastosRol)} gastos del estudio` : ''}{c.noFacturable ? ` + ${cop(c.noFacturable)} tiempo no facturable` : ''}</span></div>
                   <div className="fte-precio"><small>Valor para el cliente</small><b>{cop(c.precio)}</b><span>{c.dedicacion > 0 ? `${cop(c.tarifaFte)} por persona de tiempo completo` : ''}</span></div>
                   <div className="fte-util"><small>Utilidad</small><b>{cop(c.utilidad)}</b><span>{c.dedicacion > 0 ? `${cop(c.utilidadPorPersona)} por persona · ${pct(c.margen)}` : ''}</span></div>
                   <div><small>Piezas al mes</small><b>{c.totalPiezas ? c.totalPiezas.toLocaleString('es-CO') : '—'}</b><span>{c.totalPiezas ? `${mil(c.porPieza)} cada una · ${Math.round(c.porPersonaMes)} por persona (${f2(c.porPersonaMes / dias)} al día)` : 'Sin piezas: es disponibilidad'}</span></div>
@@ -285,7 +286,7 @@ export default function Fte() {
             <h3>Costos y utilidad, uno por uno <small>· solo para ti</small></h3>
             <div className="tabla-wrap">
               <table className="tabla">
-                <thead><tr><th>Rol</th><th className="num">Dedicación</th><th className="num">Personas</th><th className="num">Gastos del estudio</th><th className="num">Te cuesta</th><th className="num">Valor al cliente</th><th className="num">Utilidad</th><th className="num">Utilidad por persona</th><th className="num">Margen</th></tr></thead>
+                <thead><tr><th>Rol</th><th className="num">Dedicación</th><th className="num">Personas</th><th className="num">Gastos del estudio</th><th className="num">Tiempo no facturable</th><th className="num">Te cuesta</th><th className="num">Valor al cliente</th><th className="num">Utilidad</th><th className="num">Utilidad por persona</th><th className="num">Margen</th></tr></thead>
                 <tbody>
                   {res.roles.map((c) => (
                     <tr key={c.id}>
@@ -293,6 +294,7 @@ export default function Fte() {
                       <td className="num">{c.tipo === 'proveedor' ? `${c.horasBolsa} h` : `${f2(c.dedicacion)} FTE`}</td>
                       <td className="num">{cop(c.costoPersona)}</td>
                       <td className="num">{c.gastosRol ? cop(c.gastosRol) : '—'}</td>
+                      <td className="num">{c.noFacturable ? cop(c.noFacturable) : '—'}</td>
                       <td className="num">{cop(c.costo)}</td>
                       <td className="num"><b>{cop(c.precio)}</b></td>
                       <td className="num">{cop(c.utilidad)}</td>
@@ -302,7 +304,7 @@ export default function Fte() {
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="fila-total"><td>Total</td><td className="num">{f2(res.fte)} FTE</td><td className="num">{cop(res.costo - res.gastosCliente)}</td><td className="num">{cop(res.gastosCliente)}</td><td className="num">{cop(res.costo)}</td><td className="num">{cop(res.precio)}</td><td className="num">{cop(res.utilidad)}</td><td /><td className="num">{pct(res.margenReal)}</td></tr>
+                  <tr className="fila-total"><td>Total</td><td className="num">{f2(res.fte)} FTE</td><td className="num">{cop(res.roles.reduce((t, r) => t + (r.costoPersona || 0), 0))}</td><td className="num">{cop(res.roles.reduce((t, r) => t + (r.gastosRol || 0), 0))}</td><td className="num">{cop(res.noFacturable)}</td><td className="num">{cop(res.costo)}</td><td className="num">{cop(res.precio)}</td><td className="num">{cop(res.utilidad)}</td><td /><td className="num">{pct(res.margenReal)}</td></tr>
                 </tfoot>
               </table>
             </div>

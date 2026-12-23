@@ -2,6 +2,7 @@
 // Cada persona del equipo tiene un costo de tiempo completo (valor + prestaciones y seguridad social).
 // Al cliente se le dedica una fracción de esa persona (1 = tiempo completo, 0,5 = medio tiempo).
 // Costo para OLOVER = costo de la persona × dedicación + la parte de gastos del estudio que le toca a este cliente.
+// El costo se divide entre la tasa de utilización (p. ej. 90 %) para cubrir el tiempo no facturable.
 // Valor para el cliente = costo ÷ (1 − margen). Utilidad = valor − costo.
 // Las piezas son lo que esa dedicación alcanza a entregar: sirven para revisar que el tiempo alcance y para ver el valor por pieza.
 // Los proveedores externos (como el productor audiovisual) van aparte: un valor fijo al mes por unas horas incluidas.
@@ -42,7 +43,7 @@ export function proveedorVacio(nombre = 'Proveedor') {
 export function escenarioBase() {
   const P = (nombre, pide, haceDia) => ({ id: nid(), nombre, pide, haceDia });
   return {
-    general: { horas: 160, dias: 20, ajustes: 15, margen: 30, iva: 19, renta: 35, meses: 12, gastos: 23642347, fteEstudio: 6, parteGastos: '', plus: '' },
+    general: { horas: 160, dias: 20, ajustes: 15, utilizacion: 90, margen: 30, iva: 19, renta: 35, meses: 12, gastos: 23642347, fteEstudio: 6, parteGastos: '', plus: '' },
     roles: [
       { ...personaVacia('Diseño gráfico'), valor: 3794000, dedicacion: 2, piezas: [P('Posts y piezas desde cero', 60, 4), P('Adaptaciones', 40, 12)] },
       { ...personaVacia('Animación y edición de video'), valor: 4878000, dedicacion: 2, piezas: [P('Reels', 45, 2), P('Adaptaciones de video', 30, 6)] },
@@ -118,7 +119,7 @@ export function calcular(datosCrudos) {
       const referencia = inc * (Number(r.tarifaHora) || 0);
       return {
         id: r.id, nombre: r.nombre, tipo: 'proveedor', dedicacion: 0, horas: inc + regalo, horasBolsa: inc, horasRegalo: regalo,
-        costoPersona: valor, gastosRol: 0, costo: valor, precio, utilidad: precio - valor, margen: m,
+        costoPersona: valor, gastosRol: 0, noFacturable: 0, costo: valor, precio, utilidad: precio - valor, margen: m,
         referencia, ahorro: referencia - precio, valorRegalo: regalo * (Number(r.tarifaHora) || 0),
         piezas: [], totalPiezas: 0, faltan: valor > 0 ? [] : ['lo que te cuesta al mes'],
       };
@@ -129,7 +130,11 @@ export function calcular(datosCrudos) {
     const costoPersona1 = valor * (1 + carga); // una persona de tiempo completo
     const costoPersona = costoPersona1 * ded;
     const gastosRol = r.gastos && fteConGastos > 0 ? gastosCliente * (ded / fteConGastos) : 0;
-    const costo = costoPersona + gastosRol;
+    // Tiempo no facturable: nadie trabaja el 100 % para el cliente (reuniones internas, incapacidades, tiempos muertos).
+    // Con 90 % de utilización, el costo se divide entre 0,90 para cubrir ese 10 %.
+    const util = Math.min(100, Math.max(50, Number(g.utilizacion) || 100)) / 100;
+    const noFacturable = (costoPersona + gastosRol) * (1 / util - 1);
+    const costo = costoPersona + gastosRol + noFacturable;
     const precio = m < 1 ? redondear(costo / (1 - m)) : 0;
     const pz = piezasDe(r, g);
     const diasDisponibles = ded * dias;
@@ -138,7 +143,7 @@ export function calcular(datosCrudos) {
     pz.piezas.filter((p) => p.falta).forEach((p) => faltan.push(`cuántas ${p.nombre.toLowerCase()} hace una persona al día`));
     return {
       id: r.id, nombre: r.nombre, tipo: 'equipo', dedicacion: ded, horas: ded * (Number(g.horas) || 0),
-      costoPersona1, costoPersona, gastosRol, costo, precio, utilidad: precio - costo, margen: m,
+      costoPersona1, costoPersona, gastosRol, noFacturable, costo, precio, utilidad: precio - costo, margen: m,
       tarifaFte: ded > 0 ? precio / ded : 0,
       utilidadPorPersona: ded > 0 ? (precio - costo) / ded : 0,
       costoPorPersona: ded > 0 ? costo / ded : 0,
@@ -165,6 +170,7 @@ export function calcular(datosCrudos) {
     fte: roles.reduce((s, r) => s + r.dedicacion, 0),
     horas: roles.reduce((s, r) => s + r.horas, 0),
     piezas: roles.reduce((s, r) => s + (r.tipo === 'equipo' && r.sumaPiezas ? r.totalPiezas : 0), 0),
+    noFacturable: roles.reduce((s, r) => s + (r.noFacturable || 0), 0),
     fteConGastos, fteEstudio, parte, parteAuto, manual: Number.isFinite(parteManual), gastosCliente,
   };
 }
