@@ -384,3 +384,14 @@
 .ed-rol-f { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 13px; color: #5D6680; }
 .ed-rol-f b { color: #1B2541; }
 .ed-ico { flex: none; width: 36px; height: 36px; border-radius: 11px; background: #F3F6FB; display: grid; place-items: center; }
+.ed-link { border: 1px solid #E6E9F0; border-radius: 16px; padding: 14px 16px; display: grid; gap: 6px; justify-items: start; }
+.ed-link small { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5D6680; }
+.ed-link span { font-size: 14px; color: #007CDC; word-break: break-all; }
+.ed-link em { font-style: normal; font-size: 12.5px; color: #5D6680; }
+.ed-card-link { border: 0; border-top: 1px solid #E6E9F0; background: none; padding: 10px 14px; text-align: left; font-size: 13px; font-weight: 600; color: #007CDC; cursor: pointer; margin-top: auto; }
+.ed-link { border: 1px solid #E6E9F0; border-radius: 16px; padding: 14px 16px; display: grid; gap: 6px; justify-items: start; }
+.ed-link small { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5D6680; }
+.ed-link span { font-size: 14px; color: #007CDC; word-break: break-all; }
+.ed-link em { font-style: normal; font-size: 12.5px; color: #5D6680; }
+.ed-card-link { border: 0; border-top: 1px solid #E6E9F0; background: none; padding: 10px 14px; text-align: left; font-size: 13px; font-weight: 600; color: #007CDC; cursor: pointer; margin-top: auto; }
+.ed-buscar input { width: 100%; min-height: 44px; border: 1px solid #E6E9F0; border-radius: 12px; padding: 0 14px; font-size: 15px; }
